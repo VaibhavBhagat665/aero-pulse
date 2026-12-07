@@ -1,0 +1,65 @@
+# Drift Detection Configuration
+
+# Drift Triggers
+triggers:
+  psi_threshold: 0.20  # Population Stability Index threshold
+  psi_min_sensors: 3  # Flag if >=3 sensors exceed PSI threshold
+  
+  ks_alpha: 0.05  # Kolmogorov-Smirnov test alpha (after BH correction)
+  ks_effect_size: 0.10  # Minimum effect size D to consider
+  ks_min_sensors: 3  # Flag if >=3 sensors have significant KS test
+  
+  feature_psi_threshold: 0.25  # PSI threshold for feature-space drift
+  
+  coverage_threshold: 0.84  # Flag if empirical coverage drops below 84%
+  width_increase_threshold: 0.25  # Flag if interval width increases >25%
+  
+  closed_units_threshold: 20  # Retrain after >=20 newly closed run-to-failure units
+
+# Comparison Strategy
+comparison:
+  method: "age_matched_and_commissioning"  # Avoid degradation bias
+  
+  commissioning:
+    reference_cycles: [1, 30]  # Compare commissioning phase (cycles 1-30)
+    new_units_min: 10  # Minimum new units needed for valid comparison
+  
+  age_matched:
+    bins: [0, 50, 100, 150, 200, 250, 300]  # Cycle bins for age-matched comparison
+    min_samples_per_bin: 20  # Minimum samples per bin
+
+# PSI Calculation
+psi:
+  n_bins: 10  # Number of quantile bins
+  epsilon: 1e-6  # Smoothing term to avoid log(0)
+  
+# KS Test
+ks:
+  correction: "benjamini_hochberg"  # Multiple testing correction
+  
+# Feature-Space Drift
+feature_drift:
+  top_k_features: 10  # Monitor top-10 SHAP features
+  aggregation: "mean"  # Aggregate PSI across features
+
+# Monitoring Windows
+windows:
+  min_new_units: 50  # Minimum new units before drift check
+  evaluation_frequency_cycles: 100  # Check drift every 100 cycles of new data
+
+# Retraining
+retrain:
+  trigger_logic: "OR"  # Any trigger can initiate retrain
+  time_budget_minutes: 120  # Max time for retraining (use fast profile if needed)
+  validation_holdout: 0.15  # Hold out 15% for shadow validation
+  
+  promotion_criteria:
+    s_nasa_improvement: 0.03  # Challenger must have S_NASA < 0.97 * champion
+    late_miss_no_increase: true  # Late-miss rate must not increase
+    coverage_no_decrease: true  # Coverage must not decrease significantly
+
+# Logging
+logging:
+  log_all_comparisons: true
+  save_drift_reports: true
+  report_dir: "reports/drift"

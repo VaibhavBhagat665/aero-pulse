@@ -1,0 +1,33 @@
+# Fast Profile for Development and Smoke Tests
+
+# Override default.yaml with minimal settings for quick iteration
+
+# Data
+data:
+  n_engines_train: 10  # Use only 10 engines for training
+  n_engines_val: 5  # Use only 5 for validation
+
+# LightGBM
+lightgbm:
+  n_estimators: 100  # Reduced from 2000
+  early_stopping_rounds: 20
+
+# TCN-BiLSTM
+tcn_bilstm:
+  max_epochs: 3  # Reduced from 60
+  patience: 2
+
+# Optuna HPO
+optuna:
+  n_trials: 3  # Reduced from 25
+  timeout_seconds: 60  # 1 minute
+
+# Anomaly
+anomaly:
+  isolation_forest_trees: 50  # Reduced from 300
+
+# Skip expensive operations
+skip:
+  deep_model: false  # Set true to skip TCN-BiLSTM entirely
+  hpo: true  # Skip hyperparameter optimization
+  random_cut_eval: true  # Skip random-cut evaluation protocol

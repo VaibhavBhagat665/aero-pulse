@@ -1,0 +1,45 @@
+# Cost Model Configuration
+
+# Maintenance Costs
+costs:
+  unplanned_failure: 100000  # $100k unplanned failure
+  planned_maintenance: 20000  # $20k planned maintenance
+  false_alarm: 5000  # $5k false alarm cost (inspection reveals no issue)
+  premature_replacement: 10000  # $10k premature replacement penalty (significant remaining life wasted)
+
+# Operational Constraints
+constraints:
+  min_lead_time_cycles: 5  # Minimum lead time needed to schedule planned maintenance
+  premature_threshold: 0.30  # If RUL > 30% of mean life at replacement, count as premature
+
+# Strategy Parameters
+strategies:
+  reactive:
+    description: "Replace only on failure"
+    cost_per_failure: 100000
+
+  fixed_interval:
+    description: "Replace at fixed intervals"
+    interval_fraction: 0.70  # Replace at 70% of mean lifetime
+    search_grid: [0.60, 0.65, 0.70, 0.75, 0.80]  # Grid search optimal on train
+
+  aeropulse:
+    description: "AERO-PULSE FSM-driven maintenance"
+    triggers:
+      - S2  # Preventive maintenance window
+      - S3  # Critical immediate action
+
+# Evaluation Metrics
+metrics:
+  - catch_rate  # % of failures caught before occurrence
+  - mean_lead_time  # Average lead time provided (cycles)
+  - premature_rate  # % of replacements with significant remaining life
+  - chatter_rate  # FSM transitions per 100 cycles
+  - hitl_rate  # % of time in S4 (HITL escalation)
+  - false_alarm_rate  # % of work orders where failure didn't occur within predicted window
+  - net_savings  # Total $ saved vs reactive (including false alarm cost)
+
+# Reporting
+report:
+  confidence_interval: 0.95
+  bootstrap_samples: 1000
