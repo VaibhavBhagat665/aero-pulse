@@ -1,0 +1,252 @@
+# AERO-PULSE
+
+**Regime-Aware Hybrid RUL Prognostics Engine with Deterministic FSM Triage and Closed-Loop MLOps**
+
+> *Case Study 01 — ACTG Self-Healing Machines, Team WorthyBin, TELIPORT S4*
+
+## Overview
+
+AERO-PULSE is a production-ready remaining useful life (RUL) prediction system for turbofan engines built on the NASA C-MAPSS dataset (FD001-FD004). It combines:
+
+- **Regime-aware feature engineering** with causal preprocessing (no future leakage)
+- **Hybrid ML stack**: LightGBM + TCN-BiLSTM with PHM asymmetric loss
+- **Conformal prediction** for uncertainty quantification (90% confidence bands)
+- **Deterministic FSM triage agent** (5 states: S0-S4) with HITL escalation
+- **ISO-13374/MIMOSA-aligned work orders** to CMMS
+- **Closed-loop MLOps**: drift detection, automated retraining, champion/challenger validation, hot-swap
+- **Real-time serving API** + telemetry replay + interactive dashboard
+
+## Architecture
+
+```mermaid
+graph TB
+    A[Raw Telemetry] --> B[Schema Gate]
+    B --> C[Causal Preprocessing]
+    C --> D[Regime Detection]
+    D --> E[Feature Engineering]
+    E --> F[Anomaly Baseline]
+    F --> G[ML Models]
+    G --> H[LightGBM PHM]
+    G --> I[TCN-BiLSTM]
+    H --> J[Stack Blender]
+    I --> J
+    J --> K[Conformal Prediction]
+    K --> L[FSM Triage Agent]
+    L --> M{Tier}
+    M -->|S0| N[Log Only]
+    M -->|S1| O[2x Polling]
+    M -->|S2| P[Work Order]
+    M -->|S3| Q[Critical WO]
+    M -->|S4| R[HITL Queue]
+    P --> S[CMMS]
+    Q --> S
+    R --> S
+    
+    T[Drift Monitor] --> U{Trigger}
+    U -->|Yes| V[Retrain]
+    V --> W[Shadow Validation]
+    W --> X{Better?}
+    X -->|Yes| Y[Hot Swap]
+    X -->|No| Z[Reject]
+```
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.11+
+- Git
+- 8GB RAM minimum
+- Windows/Linux/macOS
+
+### Installation
+
+```bash
+# Clone repository
+git clone <repo-url>
+cd aeropulse
+
+# Install uv (Python package manager)
+# Windows (PowerShell):
+powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# Linux/macOS:
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Setup environment and install dependencies
+make setup
+
+# Or manually:
+uv sync
+uv pip install -e ".[dev]"
+```
+
+### Download Data
+
+```bash
+make data
+# Or: aeropulse data download
+# Or: aeropulse data validate
+```
+
+### Train Models
+
+```bash
+# Fast profile (~10 min)
+make smoke
+
+# Full training (~2-4 hours)
+make train
+
+# Evaluate all subsets
+make evaluate
+```
+
+### Demo (One Command)
+
+```bash
+make demo
+```
+
+This launches:
+- MLflow UI at http://localhost:5000
+- API at http://localhost:8000
+- Dashboard at http://localhost:8501
+- Telemetry replay engine
+
+Press Ctrl+C or run `make stop` to shutdown.
+
+## Results
+
+Performance on NASA C-MAPSS test sets:
+
+| Subset | RMSE | MAE | S_NASA | Coverage | Late Rate | Features |
+|--------|------|-----|--------|----------|-----------|----------|
+| FD001  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
+| FD002  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
+| FD003  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
+| FD004  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
+
+*Note: Results will be populated from `reports/results.json` after training*
+
+See `reports/RESULTS.md` for detailed analysis.
+
+## Project Structure
+
+```
+aeropulse/
+├── src/aeropulse/           # Main package
+│   ├── cli.py               # CLI interface
+│   ├── io/                  # Data ingestion
+│   ├── features/            # Feature engineering
+│   ├── anomaly/             # Anomaly detection
+│   ├── models/              # ML models
+│   ├── triage/              # FSM agent & work orders
+│   ├── mlops/               # MLOps pipeline
+│   ├── serving/             # API & runtime
+│   └── dashboard/           # Streamlit UI
+├── tests/                   # Test suite
+├── configs/                 # YAML configurations
+├── scripts/                 # Utility scripts
+├── reports/                 # Results & figures
+└── docs/                    # Documentation
+```
+
+## Key Features
+
+### 1. Causal Feature Engineering
+- Zero future leakage (proven by test suite)
+- Trailing-window Savitzky-Golay smoothing
+- Regime-aware normalization (K=6 for multi-regime datasets)
+- 140+ engineered features with rolling statistics
+
+### 2. Hybrid ML Stack
+- **LightGBM**: Custom PHM asymmetric loss, <2ms inference
+- **TCN-BiLSTM**: Deep temporal model with attention
+- **Stacking**: Optimized blender on out-of-fold predictions
+
+### 3. Uncertainty Quantification
+- Regime-stratified split conformal prediction
+- Locally-adaptive intervals
+- Asymmetric lower/upper quantiles
+- Target 90% coverage
+
+### 4. Deterministic FSM Triage
+- 5-state machine (S0: Healthy → S4: Exception)
+- Persistence logic with hysteresis (no chatter)
+- SHAP-based fault isolation (HPC vs Fan)
+- ISO-13374/MIMOSA-aligned work orders
+
+### 5. Closed-Loop MLOps
+- Drift detection (PSI, KS test on age-matched data)
+- Automated retraining triggers
+- Shadow validation with promotion criteria
+- Hot-swap without downtime
+- Champion/challenger registry with MLflow
+
+## Commands
+
+```bash
+make setup          # Install dependencies
+make data           # Download & validate C-MAPSS data
+make test           # Run test suite
+make smoke          # Quick smoke test (~5 min)
+make train          # Full training pipeline
+make evaluate       # Generate evaluation reports
+make backtest       # Cost model analysis
+make serve          # Start API server
+make demo           # Launch full demo
+make stop           # Stop all services
+make audit          # Static leakage scan
+make all            # Complete build
+```
+
+## Testing
+
+```bash
+# Unit tests
+pytest tests/
+
+# With coverage
+pytest --cov=aeropulse --cov-report=html
+
+# Specific test categories
+pytest tests/test_causality.py    # Causality verification
+pytest tests/test_fsm.py          # FSM property tests
+pytest tests/test_parity.py       # Batch/stream parity
+```
+
+## Documentation
+
+- `docs/ARCHITECTURE.md` - System architecture and design
+- `docs/DEMO.md` - 3-minute demo walkthrough
+- `docs/FSM_SPEC.md` - FSM state machine specification
+- `docs/CLAIM_AUDIT.md` - Poster claim verification
+- `reports/RESULTS.md` - Detailed evaluation results
+- `reports/poster_numbers.md` - Measured vs target comparison
+
+## License
+
+MIT License. See `THIRD_PARTY_LICENSES.md` for dependencies.
+
+## Citation
+
+```bibtex
+@misc{aeropulse2024,
+  title={AERO-PULSE: Regime-Aware Hybrid RUL Prognostics with Closed-Loop MLOps},
+  author={Team WorthyBin},
+  year={2024},
+  note={TELIPORT S4 - Case Study 01}
+}
+```
+
+## Acknowledgments
+
+- NASA PCoE for the C-MAPSS dataset
+- Open-source ML community
+
+---
+
+**Status**: 🚧 Under active development
+
+Built with ❤️ for predictive maintenance

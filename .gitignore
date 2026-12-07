@@ -1,0 +1,82 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+venv/
+env/
+ENV/
+
+# Data
+data/
+*.parquet
+*.csv
+*.txt
+*.zip
+
+# Models & Artifacts
+models/
+mlruns/
+mlflow.db
+mlflow.db-shm
+mlflow.db-wal
+*.pkl
+*.joblib
+*.pth
+*.onnx
+
+# Logs & Reports
+logs/
+outbox/
+*.log
+nohup.out
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+
+# MD files except README
+CLAUDE.md
+PROGRESS.md
+DECISIONS.md
+docs/*.md
+!README.md
+
+# Temp
+*.tmp
+*.bak
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# PIDs for demo
+*.pid
