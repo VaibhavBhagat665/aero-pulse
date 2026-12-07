@@ -1,0 +1,98 @@
+# FSM Triage Agent Configuration
+
+# State Thresholds
+thresholds:
+  # S0: Healthy
+  healthy:
+    L_gt: 65
+    A_lt: 0.50
+
+  # S1: Watch
+  watch:
+    L_range: [40, 65]
+    A_range: [0.50, 0.75]
+    persist: [3, 4]  # [k, n] = condition true in >=k of last n cycles
+
+  # S2: Preventive
+  preventive:
+    L_range: [20, 40]
+    v_lt: -1.8  # RUL velocity (cycles falling faster than -1.8/cycle)
+    U_max: 35  # Conformal width
+    persist: [3, 4]
+
+  # S3: Critical
+  critical:
+    L_le: 20
+    A_ge: 0.88
+    U_max: 35
+    persist: [2, 3]
+
+  # S4: Exception
+  exception:
+    conflict:
+      A_ge: 0.85
+      L_gt: 80
+    U_gt: 35
+    nan_gt: 0.20  # NaN fraction in last 10 cycles
+    persist_conflict_U: [2, 3]
+    nan_immediate: true  # NaN storm triggers S4 immediately
+
+# State Transition Rules
+transition:
+  downgrade_clean_cycles: 5  # Downgrade only after 5 consecutive cycles where candidate < current
+  upgrade_immediate: true  # Upgrade is immediate to qualified candidate (persistence already in condition)
+  s4_exit_requires_ack: true  # S4 exits only after human acknowledgement
+
+# Priority (highest first)
+priority: ["S4", "S3", "S2", "S1", "S0"]
+
+# Actions per tier
+actions:
+  S0:
+    description: "Normal operation"
+    action: "Log only"
+    polling_frequency: "1x"
+
+  S1:
+    description: "Watch - increased monitoring"
+    action: "2x polling frequency + tag for review"
+    polling_frequency: "2x"
+
+  S2:
+    description: "Preventive maintenance window"
+    action: "Auto work order: overhaul recommended within 15 cycles"
+    work_order: true
+    lead_time_cycles: 15
+
+  S3:
+    description: "Critical - immediate action required"
+    action: "Auto P1 work order + operational derate/dispatch hold + notify"
+    work_order: true
+    priority: "P1"
+    operational_impact: "derate or dispatch hold"
+
+  S4:
+    description: "Exception - human-in-the-loop"
+    action: "Hold dispatch + create HITL ticket for review"
+    hitl: true
+    operational_impact: "dispatch hold"
+
+# Fault Isolation Sensor Groups
+fault_isolation:
+  HPC:
+    sensors: ["s3", "s7", "s11", "s12"]  # T30, P30, Ps30, phi
+    action: "HPC overhaul kit"
+
+  FAN:
+    sensors: ["s8", "s13", "s15"]  # Nf, NRf, BPR
+    action: "Fan/LPC inspection kit"
+
+  DUAL:
+    sensors: []  # Mixed or unclear
+    action: "Comprehensive diagnostics required"
+
+# Work Order Templates
+work_order:
+  idempotency: "unit_id+tier+episode"  # One open WO per unit/tier
+  higher_tier_supersedes: true
+  downgrade_annotates_only: true  # Downgrades don't auto-cancel WOs

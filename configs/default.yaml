@@ -1,0 +1,105 @@
+# Default configuration for AERO-PULSE
+
+# Data
+data:
+  subsets: ["FD001", "FD002", "FD003", "FD004"]
+  train_healthy_cycles: 30  # Cycles 1-30 for healthy baseline
+  rul_cap: 125  # RUL capping threshold
+
+# Feature Engineering
+features:
+  rolling_windows: [5, 10, 20, 30]
+  min_periods: 3  # Minimum periods for expanding window warm-up
+  ewma_alpha: 0.25
+  savgol_window: 11
+  savgol_poly: 2
+  forward_fill_max_gap: 3
+
+# Regime Detection
+regime:
+  n_regimes:
+    FD001: 1
+    FD002: 6
+    FD003: 1
+    FD004: 6
+  kmeans_n_init: 10
+  kmeans_max_iter: 300
+
+# Anomaly Detection
+anomaly:
+  healthy_cycles: 30
+  mahalanobis_contamination: 0.01  # Trim top 1% outliers
+  isolation_forest_trees: 300
+  isolation_forest_contamination: "auto"
+  onset_threshold_percentile: 99  # healthy P99
+  onset_persistence: 3  # Consecutive cycles
+
+# Cross-Validation
+cv:
+  n_folds: 5
+  random_state: 42
+
+# LightGBM
+lightgbm:
+  learning_rate: 0.03
+  num_leaves: 31
+  feature_fraction: 0.5
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  min_child_samples: 50
+  max_bin: 255
+  n_estimators: 2000
+  early_stopping_rounds: 100
+  lambda_l2: 0.1
+  min_sum_hessian_in_leaf: 0.001
+  deterministic: true
+  force_row_wise: true
+  verbose: -1
+
+# PHM Loss
+phm_loss:
+  early_alpha: 13
+  late_alpha: 10
+  clip_range: 60
+  sample_weight_gamma: 2  # For w = 1 + gamma * exp(-RUL/25)
+  grad_hess_scale: 50  # Scale gradients/hessians
+
+# TCN-BiLSTM
+tcn_bilstm:
+  window_size: 30
+  tcn_channels: 64
+  tcn_kernel_size: 3
+  tcn_dilations: [1, 2, 4]
+  tcn_dropout: 0.2
+  lstm_hidden: 64
+  lstm_layers: 1
+  mlp_hidden: [64, 32]
+  dropout: 0.2
+  learning_rate: 0.001
+  batch_size: 256
+  max_epochs: 60
+  patience: 8
+  grad_clip: 1.0
+
+# Conformal Prediction
+conformal:
+  alpha: 0.10  # 90% coverage
+  adaptive: true  # Locally adaptive
+  mondrian: true  # Stratified by regime
+
+# Optuna HPO
+optuna:
+  n_trials: 25
+  timeout_seconds: 600  # 10 minutes per subset
+  n_jobs: 1
+
+# Fast Profile (for development/smoke tests)
+fast:
+  n_engines: 10
+  lgbm_n_estimators: 100
+  tcn_max_epochs: 3
+  optuna_n_trials: 3
+  optuna_timeout: 60
+
+# Reproducibility
+seed: 42
