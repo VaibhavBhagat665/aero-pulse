@@ -80,3 +80,5 @@ htmlcov/
 
 # PIDs for demo
 *.pid
+
+AGENT.md
