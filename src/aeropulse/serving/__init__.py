@@ -1,5 +1,17 @@
-"""Serving and runtime module for AERO-PULSE."""
+"""Serving module for AERO-PULSE runtime API."""
 
-from aeropulse.serving import api, faults, replay, runtime
+from .inference import (
+    InferenceEngine,
+    PredictionResult,
+    ModelCache,
+    EnsembleInference,
+    load_inference_engine
+)
 
-__all__ = ["api", "faults", "replay", "runtime"]
+__all__ = [
+    'InferenceEngine',
+    'PredictionResult',
+    'ModelCache',
+    'EnsembleInference',
+    'load_inference_engine'
+]
