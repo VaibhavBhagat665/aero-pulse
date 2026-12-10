@@ -1,0 +1,9 @@
+{
+  "planned_maintenance_cost": 24000.0,
+  "unplanned_failure_cost": 67500.0,
+  "cost_avoidance_per_failure": 43500.0,
+  "failures_prevented": 91,
+  "total_savings": 3958500.0,
+  "investment": 1500.0,
+  "roi_percent": 263800.0
+}
