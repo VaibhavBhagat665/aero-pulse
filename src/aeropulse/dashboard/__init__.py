@@ -1,3 +1,3 @@
-"""Dashboard module for AERO-PULSE."""
+"""Dashboard module for AERO-PULSE visualization."""
 
-# Streamlit app entry point
+__all__ = []
