@@ -1,0 +1,44 @@
+[
+  {
+    "work_order_id": "WO-20261210-008",
+    "asset_id": "TF-008",
+    "timestamp": "2026-12-10T16:14:29.874837",
+    "predicted_rul": 2.797136359862357,
+    "confidence_interval": [
+      0.0,
+      10.387786938191638
+    ],
+    "health_state": "S4_URGENT",
+    "priority": "CRITICAL",
+    "recommended_action": "Schedule maintenance within 2 cycles",
+    "estimated_cost": 24000.0
+  },
+  {
+    "work_order_id": "WO-20261210-009",
+    "asset_id": "TF-009",
+    "timestamp": "2026-12-10T16:14:29.879945",
+    "predicted_rul": 2.28370266731927,
+    "confidence_interval": [
+      0.0,
+      9.874353245648551
+    ],
+    "health_state": "S4_URGENT",
+    "priority": "CRITICAL",
+    "recommended_action": "Schedule maintenance within 2 cycles",
+    "estimated_cost": 24000.0
+  },
+  {
+    "work_order_id": "WO-20261210-010",
+    "asset_id": "TF-010",
+    "timestamp": "2026-12-10T16:14:29.882926",
+    "predicted_rul": 3.0639466850226076,
+    "confidence_interval": [
+      0.0,
+      10.654597263351889
+    ],
+    "health_state": "S4_URGENT",
+    "priority": "CRITICAL",
+    "recommended_action": "Schedule maintenance within 3 cycles",
+    "estimated_cost": 24000.0
+  }
+]
