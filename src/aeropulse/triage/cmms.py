@@ -198,7 +198,7 @@ class RESTCMSAdapter(CMMSAdapter):
         self._request('PATCH', f'/work-orders/{wo_id}', data=data)
 
 
-class MockCMSAdapter(CMM SAdapter):
+class MockCMSAdapter(CMMSAdapter):
     """
     Mock adapter for testing and demos.
     
