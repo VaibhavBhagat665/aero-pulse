@@ -42,7 +42,7 @@ class PHMLightGBM:
         self.grad_hess_scale = grad_hess_scale
         self.verbose = verbose
 
-        # Default parameters
+        # Default parameters (optimized for performance)
         self.params = {
             "objective": "regression",
             "metric": "rmse",
@@ -57,6 +57,7 @@ class PHMLightGBM:
             "min_sum_hessian_in_leaf": 0.001,
             "deterministic": True,
             "force_row_wise": True,
+            "num_threads": 0,  # Use all available CPU cores
             "verbose": verbose,
         }
 
