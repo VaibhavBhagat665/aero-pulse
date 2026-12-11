@@ -1,0 +1,62 @@
+{
+  "dataset": "NASA C-MAPSS FD004",
+  "fit_engines": 187,
+  "calibration_engines": 62,
+  "operating_regimes": 6,
+  "test_engines": 248,
+  "seed": 42,
+  "training_rul_cap": 125,
+  "nominal_coverage": 0.9,
+  "targets": {
+    "rmse": 21,
+    "nasa_score": 3500
+  },
+  "input_sha256": {
+    "train_FD004.txt": "27ef6160b6a1dcb2613a88de9c239f763b223f02cdc41dc5cdedc5dc189b6218",
+    "test_FD004.txt": "1dc675fff0624bac10786927c6715b37d1297657137400d2b1a3138d777a3ba5",
+    "RUL_FD004.txt": "196b836b85a95ac7fdbbf29c5fdf1657382eafa445644d114ffaaf50dc2975e1"
+  },
+  "models": {
+    "Age baseline": {
+      "rmse": 59.0221732528028,
+      "mae": 47.42338709677419,
+      "nasa_score": 3068941.127327079,
+      "late_rate": 0.39919354838709675,
+      "coverage": 0.8467741935483871,
+      "mean_interval_width": 140.58870967741936
+    },
+    "Ridge": {
+      "rmse": 35.085999717135465,
+      "mae": 28.60748952033114,
+      "nasa_score": 13380.496856756907,
+      "late_rate": 0.5,
+      "coverage": 0.7983870967741935,
+      "mean_interval_width": 84.3424408886886
+    },
+    "LightGBM": {
+      "rmse": 29.077502592454444,
+      "mae": 21.96778580732924,
+      "nasa_score": 5737.0697602613745,
+      "late_rate": 0.4838709677419355,
+      "coverage": 0.8548387096774194,
+      "mean_interval_width": 86.15951010161139
+    },
+    "LightGBM (PHM)": {
+      "rmse": 31.536350209548544,
+      "mae": 23.652728289850934,
+      "nasa_score": 9602.17310887486,
+      "late_rate": 0.4475806451612903,
+      "coverage": 0.8548387096774194,
+      "mean_interval_width": 88.57406733130439
+    },
+    "LightGBM (PHM, regime-aware)": {
+      "rmse": 29.33861123733827,
+      "mae": 21.271176372528956,
+      "nasa_score": 6789.361469095615,
+      "late_rate": 0.43548387096774194,
+      "coverage": 0.8548387096774194,
+      "mean_interval_width": 82.83969379404442
+    }
+  },
+  "github_actions_run": "https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48837949886"
+}
