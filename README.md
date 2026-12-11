@@ -73,6 +73,46 @@ the human review queue. This demo uses simulated data and saved local artifacts.
 TF-010 includes an intentionally simulated sensor outage at cycles 120–122 so
 you can see the human review path separately from preventive and critical work.
 
+### Benchmark on NASA C-MAPSS FD001
+
+To run the benchmark without local training, use the **NASA FD001 benchmark**
+workflow in GitHub Actions. It downloads and verifies the archive on the
+GitHub-hosted runner. The run summary shows the scores, and the
+`fd001-benchmark` artifact contains `reports/fd001.json`. Copy that JSON into
+your local `reports/` directory to view the scores in Streamlit.
+
+Download [CMAPSSData.zip](https://zenodo.org/records/15346912) from the NASA
+Prognostics Center of Excellence archive. Extract `train_FD001.txt`,
+`test_FD001.txt`, and `RUL_FD001.txt` into `data/raw/`. From the project folder:
+
+```powershell
+uv run --python 3.11 --script .\benchmark_fd001.py
+```
+
+The benchmark fits an age-only baseline, Ridge, and LightGBM on 75 training
+engines. It reserves 25 other training engines to calibrate intervals, using one
+simulated truncation point per calibration engine. The official test set is
+scored once per engine at its final recorded cycle, against the supplied
+uncapped remaining life. Sensor features use only present and past readings.
+The benchmark reports RMSE, MAE, NASA score, and observed coverage. Coverage is
+measured on the test set and can differ from the nominal 90%.
+
+Results and input file hashes are saved to `reports/fd001.json`. The
+dashboard's **NASA benchmark** tab compares the measured scores with the poster
+targets. This benchmark evaluates individual models. The hybrid ensemble and
+other C-MAPSS subsets require separate evaluation.
+
+| Model | RMSE (cycles) | MAE (cycles) | NASA score | Observed coverage | Mean interval width (cycles) |
+|---|---:|---:|---:|---:|---:|
+| Age baseline | 37.78 | 28.32 | 25,970.41 | 92% | 108.22 |
+| Ridge | 22.03 | 17.11 | 1,560.78 | 93% | 83.45 |
+| LightGBM | 20.24 | 14.51 | 1,315.36 | 96% | 87.71 |
+
+LightGBM had the lowest error and NASA score in the
+[hosted run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48830670920).
+It missed the poster's targets of RMSE ≤ 13 cycles and NASA score ≤ 300.
+Its 96% coverage came with intervals averaging 87.71 cycles wide.
+
 ### Prerequisites
 
 - Python 3.11+
