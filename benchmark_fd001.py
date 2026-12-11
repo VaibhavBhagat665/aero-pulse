@@ -31,6 +31,7 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from aeropulse.fault_evidence import explain_sensor_contributions
 from aeropulse.io.loaders import TRAIN_TEST_COLUMNS, add_rul_target, load_all_data
 from aeropulse.schemas import Subset
 
@@ -132,6 +133,30 @@ def make_phm_objective(label_offset: float):
     return objective
 
 
+def explain_fd004(model, features, endpoints):
+    raw = model.predict(features, raw_score=True)
+    contributions = np.asarray(model.predict(features, pred_contrib=True))
+    if contributions.shape != (len(features), len(features.columns) + 1):
+        raise ValueError("Unexpected LightGBM contribution shape.")
+    if not np.allclose(contributions.sum(axis=1), raw, rtol=0, atol=1e-6):
+        raise ValueError("FD004 contributions do not reconstruct the model forecasts.")
+
+    engines = []
+    for endpoint, forecast, values in zip(endpoints.itertuples(index=False), raw, contributions, strict=True):
+        evidence = explain_sensor_contributions(features.columns, values[:-1])
+        top_shift = sum(sensor["signed_cycles"] for sensor in evidence["top_sensors"])
+        engines.append({
+            "unit_id": int(endpoint.unit),
+            "cycle": int(endpoint.cycle),
+            "forecast_cycles": float(np.clip(forecast, 0, RUL_CAP)),
+            "raw_forecast_cycles": float(forecast),
+            "baseline_cycles": float(values[-1]),
+            "other_feature_cycles": float(forecast - values[-1] - top_shift),
+            **evidence,
+        })
+    return {"model": "LightGBM", "method": "TreeSHAP", "engines": engines}
+
+
 def benchmark(data_dir: Path, subset: Subset = Subset.FD001) -> dict:
     train_count, test_count, n_regimes, rmse_target, nasa_target = BENCHMARKS[subset]
     calibration_count = train_count // 4
@@ -190,8 +215,11 @@ def benchmark(data_dir: Path, subset: Subset = Subset.FD001) -> dict:
         cal_predictions = np.clip(model.predict(train_inputs.loc[cal_rows]) + offset, 0, RUL_CAP)
         scores[name] = evaluate(truth, predictions, cal_truth, cal_predictions)
 
+    fault_evidence = None
     for name, model, offset in models:
         score_model(name, model, offset, train_features, test_features)
+        if subset == Subset.FD004 and name == "LightGBM":
+            fault_evidence = explain_fd004(model, test_features, test.loc[test_rows, ["unit", "cycle"]])
 
     if n_regimes > 1:
         regime_train, regime_test = regime_features(fit, train, test, sensors, n_regimes)
@@ -216,6 +244,7 @@ def benchmark(data_dir: Path, subset: Subset = Subset.FD001) -> dict:
             for name in (f"{prefix}_{subset.value}.txt" for prefix in ("train", "test", "RUL"))
         },
         "models": scores,
+        **({"fault_evidence": fault_evidence} if fault_evidence is not None else {}),
     }
 
 

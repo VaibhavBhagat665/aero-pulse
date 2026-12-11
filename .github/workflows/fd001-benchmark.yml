@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/fd001-benchmark.yml'
       - 'benchmark_fd001.py'
+      - 'src/aeropulse/fault_evidence.py'
       - 'src/aeropulse/io/**'
       - 'src/aeropulse/schemas.py'
 
