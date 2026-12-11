@@ -63,15 +63,32 @@ uv run --no-project --python 3.11 --with numpy --with pandas --with scipy --with
 Then start the dashboard:
 
 ```powershell
-uv run --no-project --python 3.11 --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
+uv run --no-project --python 3.11 --with "numpy<2" --with "pyarrow<26" --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
 ```
 
-Open [localhost:8501](http://localhost:8501), choose an engine, and move the
-cycle slider. The replay shows sensor readings, saved forecasts, and the reason
-for each triage decision. S2 and S3 can generate work orders. S4 adds an item to
-the human review queue. This demo uses simulated data and saved local artifacts.
-TF-010 includes an intentionally simulated sensor outage at cycles 120–122 so
-you can see the human review path separately from preventive and critical work.
+Open [localhost:8501](http://localhost:8501) and choose an engine. Press
+**Replay from start** or move the cycle slider manually. Playback updates the
+sensor readings, saved forecast, and triage decision together. It pauses at
+each new work order or review item. Use **Next work order or review** to jump
+straight to the next event. Playback reads saved demo outputs and requires
+no model training.
+
+S2 and S3 can generate work orders. S4 adds an item to the human review queue.
+To see that path, select **TF-010**, move the slider to cycle **121**, then
+press **Play replay**. The simulated sensor outage triggers human review at
+cycle **122**.
+
+Expand **Sensor drift** below the replay to see which readings have shifted.
+The panel compares up to 30 cycles with the same ages on the reference
+engines. A sensor needs at least 20 matched readings to be scored. To flag a
+sensor, PSI must reach 0.20 and exceed the observed variation among reference
+engines. Three flagged sensors raise a drift alert.
+This is a monitoring signal from simulated data.
+
+Use **Download decision report** to save a JSON snapshot for the selected
+engine and cycle. It includes the forecast, triage inputs and reason, sensor
+drift results, and the work orders or reviews recorded through that cycle.
+Pause playback before downloading a snapshot.
 
 ### Benchmark on NASA C-MAPSS
 
@@ -108,6 +125,12 @@ measured on the test set and can differ from the nominal 90%.
 Results and input file hashes are saved to the corresponding JSON file under `reports/`. The
 dashboard's **NASA benchmark** tab compares the measured scores with the poster
 targets. The hybrid ensemble requires separate evaluation.
+
+The tab also includes an **offline promotion check** against standard LightGBM.
+A challenger must lower the NASA score by more than 3%, avoid increasing the
+share of late forecasts, and match or improve observed interval coverage.
+These checks use the same held-out engines for both models and require separate
+validation before any deployment.
 
 | Model | RMSE (cycles) | MAE (cycles) | NASA score | Late forecasts | Observed coverage | Mean interval width (cycles) |
 |---|---:|---:|---:|---:|---:|---:|

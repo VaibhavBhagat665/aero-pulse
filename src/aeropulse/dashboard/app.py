@@ -3,6 +3,8 @@
 import base64
 import json
 from pathlib import Path
+import sys
+from time import monotonic
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -10,6 +12,13 @@ import streamlit as st
 
 
 OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
+SOURCE_DIR = str(Path(__file__).resolve().parents[2])
+if SOURCE_DIR not in sys.path:
+    sys.path.insert(0, SOURCE_DIR)
+from aeropulse.dashboard.decision_report import build_decision_report
+from aeropulse.mlops.drift import PSI_ALERT_FLOOR, replay_sensor_drift
+from aeropulse.mlops.promotion import promotion_checks
+
 HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
 DEMO_COMMAND = (
     "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
@@ -19,6 +28,8 @@ DEMO_COMMAND = (
 FORECAST = "#345846"
 MUTED = "#615d51"
 GRID = "#ded7c8"
+PLAYBACK_INTERVAL = 0.5
+DRIFT_SENSOR_THRESHOLD = 3
 
 st.set_page_config(page_title="AERO-PULSE | Fleet Operations", layout="wide")
 st.markdown(
@@ -52,6 +63,15 @@ st.markdown(
     .stTabs [role="tab"] {color:#55584b;}
     .stTabs [aria-selected="true"] {color:#873c28;}
     .stTabs [data-baseweb="tab-highlight"] {background-color:#873c28;}
+    .stApp [data-testid="stButton"] button {
+        background:#fffaf0; color:#25302a; border-color:#a7a08e;
+    }
+    .stApp [data-testid="stButton"] button:hover:not(:disabled) {
+        background:#eae5d8; color:#25302a; border-color:#345846;
+    }
+    .stApp [data-testid="stButton"] button:focus-visible {outline:2px solid #345846; outline-offset:2px;}
+    .stApp [data-testid="stButton"] button:disabled {background:#eee9df; color:#706d62; opacity:1;}
+    .stApp [data-testid="stButton"] button p {color:inherit;}
     @media (max-width:700px) {.ap-hero {grid-template-columns:1fr;} .block-container {padding-inline:1rem;}}
     </style>
     <div class="ap-header">
@@ -90,6 +110,8 @@ try:
     orders = read_json("06_work_orders.json", [])
     summary = read_json("00_SUMMARY_REPORT.json", {})
     reviews = read_json("08_review_queue.json", [])
+    telemetry_path = OUTPUTS / "01_raw_data.csv"
+    telemetry = pd.read_csv(telemetry_path) if telemetry_path.is_file() else None
     replay_path = OUTPUTS / "07_triage_replay.csv"
     replay = pd.read_csv(replay_path, keep_default_na=False) if replay_path.is_file() else None
 except FileNotFoundError:
@@ -110,6 +132,7 @@ latest = predictions.groupby("unit_id", as_index=False).tail(1)
 performance = summary.get("model_performance", {})
 orders_by_asset = {order["asset_id"]: order for order in orders}
 engine_options = latest["unit_id"].tolist()
+reference_units = set(telemetry["unit_id"].unique()) - set(engine_options) if telemetry is not None else set()
 default_unit = min(
     engine_options,
     key=lambda unit: orders_by_asset.get(engine_label(unit), {}).get(
@@ -136,30 +159,95 @@ fleet, maintenance, metrics, nasa = st.tabs([
     "Engine forecasts", "Maintenance queue", "Demo performance", "NASA benchmark",
 ])
 
-with fleet:
+def stop_playback():
+    st.session_state["replay_playing"] = False
+
+
+def show_sensor_drift(unit, cycle):
+    if telemetry is None:
+        return
+    drift = replay_sensor_drift(telemetry, reference_units, unit, int(cycle))
+    if drift.empty:
+        st.caption("Sensor drift is available once at least 20 age-matched readings can be compared.")
+        return
+    flagged = int(drift["Flagged"].sum())
+    status = "Drift alert" if flagged >= DRIFT_SENSOR_THRESHOLD else "No drift alert"
+    with st.expander(f"Sensor drift · {status} · {flagged} of {len(drift)} sensors flagged"):
+        st.caption(
+            "Compares the last 30 operating cycles with the same ages on the demo's reference engines. "
+            f"A sensor is flagged when PSI reaches {PSI_ALERT_FLOOR:.2f} and exceeds "
+            "the observed variation among reference engines. Three flagged sensors raise an alert."
+        )
+        st.dataframe(
+            drift.sort_values(["Flagged", "PSI"], ascending=False).round(
+                {"PSI": 3, "Reference variation": 3}
+            ),
+            hide_index=True,
+            use_container_width=True,
+        )
+    return drift.to_dict(orient="records")
+
+
+def replay_cycle(unit, engine_replay):
+    cycles = engine_replay["cycle"].tolist()
+    event_cycles = set(engine_replay.loc[engine_replay["event_id"] != "", "cycle"])
+    cycle_key = f"cycle-{unit}"
+    state = st.session_state
+    selected = state.get(cycle_key, cycles[-1])
+    if selected not in cycles:
+        selected = cycles[-1]
+    playing = state.get("replay_playing", False)
+    next_event = min((cycle for cycle in event_cycles if cycle > selected), default=None)
+    play, jump = st.columns(2)
+    label = "Pause replay" if playing else "Replay from start" if selected == cycles[-1] else "Play replay"
+    if play.button(label, key="replay-toggle"):
+        if playing:
+            stop_playback()
+        else:
+            if selected == cycles[-1]:
+                selected = cycles[0]
+            state[cycle_key] = selected
+            state["replay_playing"] = True
+            state["replay_next_tick"] = monotonic() + PLAYBACK_INTERVAL
+        st.rerun()
+    if jump.button("Next work order or review", disabled=next_event is None or playing):
+        selected = next_event
+
+    if playing and monotonic() >= state["replay_next_tick"]:
+        next_index = min(cycles.index(selected) + 1, len(cycles) - 1)
+        selected = cycles[next_index]
+        state["replay_next_tick"] = monotonic() + PLAYBACK_INTERVAL
+        if selected in event_cycles or next_index == len(cycles) - 1:
+            state[cycle_key] = selected
+            stop_playback()
+            st.rerun()
+
+    state[cycle_key] = selected
+    selected = st.select_slider(
+        "Replay through cycle", options=cycles, key=cycle_key, disabled=playing,
+    )
+    st.caption("Recorded demo playback ? Automatically pauses at new work orders and review items.")
+    return selected
+
+
+@st.fragment(run_every=PLAYBACK_INTERVAL if st.session_state.get("replay_playing") else None)
+def show_engine_replay(unit):
+    decision = None
+    events_through_cycle = []
     main, detail = st.columns([2.3, 1], gap="large")
     with main:
-        unit = st.selectbox(
-            "Engine", engine_options, index=engine_options.index(default_unit),
-            format_func=engine_label,
-        )
         series = predictions[predictions["unit_id"] == unit]
         engine_replay = None
         if replay is not None:
             engine_replay = replay[replay["unit_id"] == unit].sort_values("cycle")
+            engine_replay = engine_replay[engine_replay["cycle"].isin(series["cycle"])]
             if not engine_replay.empty:
-                cycles = engine_replay["cycle"].tolist()
-                selected_cycle = st.select_slider(
-                    "Replay through cycle", options=cycles, value=cycles[-1],
-                    key=f"cycle-{unit}",
-                )
+                selected_cycle = replay_cycle(unit, engine_replay)
                 engine_replay = engine_replay[engine_replay["cycle"] <= selected_cycle]
                 series = series[series["cycle"] <= selected_cycle]
         current = series.iloc[-1]
         st.subheader("1. Sensor readings")
-        telemetry_path = OUTPUTS / "01_raw_data.csv"
-        if telemetry_path.is_file():
-            telemetry = pd.read_csv(telemetry_path)
+        if telemetry is not None:
             readings = telemetry.loc[
                 (telemetry["unit_id"] == unit) & (telemetry["cycle"] <= current["cycle"])
             ].sort_values("cycle")
@@ -226,6 +314,7 @@ with fleet:
             events = engine_replay.loc[
                 engine_replay["event_id"] != "", ["cycle", "state_to", "event_id"]
             ]
+            events_through_cycle = events["event_id"].tolist()
             if not events.empty:
                 st.caption("Work orders and review items through this cycle")
                 st.dataframe(events.rename(columns={
@@ -236,6 +325,27 @@ with fleet:
             st.caption(f"{order['priority'].title()} priority · {order['work_order_id']}")
         else:
             st.info("No work order in this demo run.")
+
+    drift_rows = show_sensor_drift(unit, current["cycle"])
+    if decision is not None:
+        report = build_decision_report(
+            unit, current, decision, events_through_cycle, orders, reviews, drift_rows,
+            DRIFT_SENSOR_THRESHOLD, summary.get("execution_timestamp"), performance.get("model_type"),
+        )
+        st.download_button(
+            "Download decision report",
+            data=json.dumps(report, indent=2, allow_nan=False),
+            file_name=f"{report['asset_id']}-cycle-{report['cycle']}-decision.json",
+            mime="application/json",
+            disabled=st.session_state.get("replay_playing", False),
+        )
+
+with fleet:
+    unit = st.selectbox(
+        "Engine", engine_options, index=engine_options.index(default_unit),
+        format_func=engine_label, on_change=stop_playback,
+    )
+    show_engine_replay(unit)
 
 with maintenance:
     st.subheader("Generated work orders")
@@ -270,6 +380,41 @@ with metrics:
     else:
         st.info("No evaluation summary is available.")
 
+def show_promotion_check(models, subset):
+    champion = "LightGBM"
+    challengers = [name for name in models if name.startswith("LightGBM (")]
+    if champion not in models or not challengers:
+        return
+    st.subheader("Offline promotion check")
+    candidate = st.selectbox("Challenger model", challengers, key=f"challenger-{subset}")
+    st.caption(
+        "Standard LightGBM is the comparison champion. Both models were scored on the "
+        "same test engines. A pass here is an offline result; deployment requires separate validation."
+    )
+    try:
+        checks = promotion_checks(models[champion], models[candidate])
+    except ValueError as error:
+        st.info(str(error))
+        return
+
+    rows = []
+    for check in checks:
+        value_format = ",.2f" if check.metric == "NASA score" else ".1%"
+        rows.append({
+            "Metric": check.metric,
+            "Champion": format(check.champion, value_format),
+            "Challenger": format(check.challenger, value_format),
+            "Requirement": check.requirement,
+            "Result": "Pass" if check.passed else "Fail",
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    if all(check.passed for check in checks):
+        st.success(f"{candidate} passes the offline promotion check.")
+    else:
+        failures = ", ".join(check.metric.lower() for check in checks if not check.passed)
+        st.warning(f"Keep {champion}. The challenger missed: {failures}.")
+
+
 with nasa:
     st.subheader("NASA C-MAPSS benchmark")
     subset = st.selectbox("Benchmark subset", ["FD001", "FD002", "FD003", "FD004"])
@@ -298,6 +443,7 @@ with nasa:
             )
             if report.get("operating_regimes", 1) == 6:
                 st.caption("The regime-aware model normalizes sensor readings using six operating conditions learned from fitting engines.")
+            show_promotion_check(report["models"], subset)
         except (OSError, ValueError, KeyError, TypeError):
             st.warning(f"The {subset} report could not be read. Rerun the benchmark to regenerate it.")
     else:
