@@ -1,339 +1,216 @@
-"""
-Streamlit dashboard for AERO-PULSE monitoring.
+"""AERO-PULSE dashboard for the standalone turbofan simulation."""
 
-Provides:
-- Real-time RUL predictions
-- Fleet health overview
-- Model performance metrics
-- Drift monitoring alerts
-- Maintenance schedule viewer
-"""
-
-import streamlit as st
-import pandas as pd
-import numpy as np
-import plotly.express as px
-import plotly.graph_objects as go
+import base64
+import json
 from pathlib import Path
-import requests
-from datetime import datetime, timedelta
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
 
 
-# Page config
-st.set_page_config(
-    page_title="AERO-PULSE Dashboard",
-    page_icon="✈️",
-    layout="wide",
-    initial_sidebar_state="expanded"
+OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
+HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
+FORECAST = "#345846"
+MUTED = "#615d51"
+GRID = "#ded7c8"
+
+st.set_page_config(page_title="AERO-PULSE | Fleet Operations", layout="wide")
+st.markdown(
+    """
+    <style>
+    :root {color-scheme:light;}
+    .stApp {background:#f4f0e7; color:#25302a;}
+    [data-testid="stHeader"] {background:transparent;}
+    .block-container {max-width:1240px; padding:3rem 2rem 4rem;}
+    .ap-header {display:flex; justify-content:space-between; align-items:center;
+                flex-wrap:wrap; gap:1rem; border-bottom:1px solid #c8c1b2; padding-bottom:1rem;}
+    .ap-brand {color:#25302a; font-weight:700; letter-spacing:.16em;}
+    .ap-mode {color:#55584b; font-size:.79rem; letter-spacing:.07em;}
+    .ap-hero {display:grid; grid-template-columns:1.25fr 1fr; align-items:center;
+              gap:clamp(1rem,5vw,5rem); padding:clamp(2rem,6vw,6rem) 0 2rem;}
+    .ap-hero h1 {font-family:Georgia,serif; font-weight:400; font-size:clamp(3rem,7vw,6.6rem);
+                 line-height:.94; letter-spacing:-.065em; margin:0 0 1.1rem; padding:0; color:#25302a;}
+    .ap-hero p {color:#55584b; max-width:32rem; margin:0; line-height:1.6;}
+    .ap-figure {margin:0;}
+    .ap-engine {display:block; width:100%; height:auto; aspect-ratio:3 / 2;
+                object-fit:cover; background:#19261f;}
+    .ap-figure figcaption {border-bottom:1px solid #c8c1b2; padding:.65rem 0;
+                           color:#55584b; font-size:.75rem; letter-spacing:.08em;}
+    [data-testid="stMetric"] {border-top:1px solid #a7a08e; padding:.9rem 0;}
+    [data-testid="stMetricLabel"] p {color:#55584b;}
+    [data-testid="stMetricValue"] {color:#25302a; font-family:Georgia,serif;}
+    .stApp h2,.stApp h3 {font-family:Georgia,serif; color:#25302a; font-weight:400;}
+    .stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stWidgetLabel"] p {color:#55584b;}
+    .stApp [data-baseweb="select"] > div {background:#fffaf0;color:#25302a;border-color:#c8c1b2;}
+    .stTabs [data-baseweb="tab-list"] {gap:.8rem; margin-top:1rem; border-bottom:1px solid #c8c1b2;}
+    .stTabs [role="tab"] {color:#55584b;}
+    .stTabs [aria-selected="true"] {color:#873c28;}
+    .stTabs [data-baseweb="tab-highlight"] {background-color:#873c28;}
+    @media (max-width:700px) {.ap-hero {grid-template-columns:1fr;} .block-container {padding-inline:1rem;}}
+    </style>
+    <div class="ap-header">
+      <div class="ap-brand">AERO-PULSE</div>
+      <div class="ap-mode">SIMULATED ENGINE DATA</div>
+    </div>
+    <div class="ap-hero">
+      <div>
+        <h1>Fleet<br>operations</h1>
+        <p>See how simulated sensor readings become a forecast of engine life and a maintenance work order.</p>
+      </div>
+      <figure class="ap-figure">
+        <img class="ap-engine" src="data:image/jpeg;base64,HERO_IMAGE_DATA"
+             width="1536" height="1024" alt="Front view of a turbofan engine in a dim aircraft hangar">
+        <figcaption>TURBOFAN ENGINE</figcaption>
+      </figure>
+    </div>
+    """.replace("HERO_IMAGE_DATA", base64.b64encode(HERO_IMAGE.read_bytes()).decode("ascii")),
+    unsafe_allow_html=True,
 )
 
-# Title
-st.title("✈️ AERO-PULSE Dashboard")
-st.markdown("**Real-time Turbofan Engine Health Monitoring**")
 
-# Sidebar
-st.sidebar.header("Configuration")
-api_url = st.sidebar.text_input("API URL", "http://localhost:8000")
-refresh_rate = st.sidebar.slider("Refresh Rate (seconds)", 5, 60, 30)
+def read_json(filename, default):
+    path = OUTPUTS / filename
+    if not path.is_file():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
 
-# Tabs
-tab1, tab2, tab3, tab4 = st.tabs([
-    "🏥 Fleet Health", 
-    "📊 Model Performance", 
-    "⚠️ Alerts & Drift",
-    "📅 Maintenance Schedule"
-])
 
-# Tab 1: Fleet Health Overview
-with tab1:
-    st.header("Fleet Health Overview")
-    
-    col1, col2, col3, col4 = st.columns(4)
-    
-    with col1:
-        st.metric("Total Assets", "50", delta=None)
-    
-    with col2:
-        st.metric("Critical (S4)", "2", delta="+1", delta_color="inverse")
-    
-    with col3:
-        st.metric("Warning (S3)", "5", delta="-2", delta_color="normal")
-    
-    with col4:
-        st.metric("Healthy (S0-S2)", "43", delta="+1", delta_color="normal")
-    
-    # Fleet status distribution
-    col_left, col_right = st.columns([2, 1])
-    
-    with col_left:
-        st.subheader("RUL Distribution")
-        
-        # Mock data
-        np.random.seed(42)
-        fleet_data = pd.DataFrame({
-            'asset_id': [f'TF-{i:03d}' for i in range(50)],
-            'rul': np.random.exponential(80, 50),
-            'health_state': np.random.choice(['S0', 'S1', 'S2', 'S3', 'S4'], 50, p=[0.5, 0.2, 0.2, 0.08, 0.02])
-        })
-        
-        fig = px.histogram(
-            fleet_data, 
-            x='rul', 
-            color='health_state',
-            nbins=20,
-            labels={'rul': 'Remaining Useful Life (cycles)', 'count': 'Number of Assets'},
-            color_discrete_map={
-                'S0': '#00CC96',
-                'S1': '#19D3F3',
-                'S2': '#FFA15A',
-                'S3': '#FF6692',
-                'S4': '#EF553B'
-            }
+def engine_label(unit):
+    return f"TF-{unit:03d}"
+
+
+try:
+    predictions = pd.read_csv(OUTPUTS / "04_predictions.csv")
+    orders = read_json("06_work_orders.json", [])
+    summary = read_json("00_SUMMARY_REPORT.json", {})
+except FileNotFoundError:
+    st.info("Run the proof of concept from the project folder, then reload this page.")
+    st.code(
+        "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
+        "--with scikit-learn --with lightgbm python PROOF_OF_CONCEPT.py",
+        language="powershell",
+    )
+    st.stop()
+except (ValueError, OSError) as error:
+    st.error(f"Could not read the demo outputs: {error}")
+    st.stop()
+
+required = {"unit_id", "cycle", "RUL", "RUL_predicted", "RUL_lower", "RUL_upper"}
+if predictions.empty or not required.issubset(predictions.columns):
+    st.error("The prediction file has no usable forecasts. Rerun the proof of concept.")
+    st.stop()
+
+predictions = predictions.sort_values(["unit_id", "cycle"])
+latest = predictions.groupby("unit_id", as_index=False).tail(1)
+performance = summary.get("model_performance", {})
+orders_by_asset = {order["asset_id"]: order for order in orders}
+engine_options = latest["unit_id"].tolist()
+default_unit = min(
+    engine_options,
+    key=lambda unit: orders_by_asset.get(engine_label(unit), {}).get(
+        "predicted_rul", float("inf")
+    ),
+)
+
+a, b, c, d = st.columns(4)
+a.metric("Engines forecast", len(latest))
+b.metric("Lowest forecast", f"{latest['RUL_predicted'].min():.1f} cycles")
+c.metric("Work orders", len(orders))
+d.metric("Model", performance.get("model_type", "—"))
+
+fleet, maintenance, metrics = st.tabs(["Engine forecasts", "Maintenance queue", "Model performance"])
+
+with fleet:
+    main, detail = st.columns([2.3, 1], gap="large")
+    with main:
+        unit = st.selectbox(
+            "Engine", engine_options, index=engine_options.index(default_unit),
+            format_func=engine_label,
         )
-        fig.update_layout(height=400)
-        st.plotly_chart(fig, use_container_width=True)
-    
-    with col_right:
-        st.subheader("Health State Distribution")
-        
-        state_counts = fleet_data['health_state'].value_counts()
-        
-        fig = go.Figure(data=[go.Pie(
-            labels=state_counts.index,
-            values=state_counts.values,
-            hole=0.4,
-            marker=dict(colors=['#00CC96', '#19D3F3', '#FFA15A', '#FF6692', '#EF553B'])
-        )])
-        fig.update_layout(height=400)
-        st.plotly_chart(fig, use_container_width=True)
-    
-    # Critical assets table
-    st.subheader("🚨 Critical Assets Requiring Attention")
-    
-    critical = fleet_data[fleet_data['health_state'].isin(['S3', 'S4'])].sort_values('rul')
-    critical['action'] = critical['health_state'].map({
-        'S3': 'Schedule Maintenance',
-        'S4': 'URGENT - Immediate Action'
-    })
-    
-    st.dataframe(
-        critical[['asset_id', 'rul', 'health_state', 'action']],
-        use_container_width=True,
-        hide_index=True
-    )
+        st.subheader("1. Sensor readings")
+        telemetry_path = OUTPUTS / "01_raw_data.csv"
+        if telemetry_path.is_file():
+            telemetry = pd.read_csv(telemetry_path)
+            readings = telemetry.loc[telemetry["unit_id"] == unit].sort_values("cycle")
+            sensor = st.selectbox(
+                "Sensor", ["T24", "T30", "T50", "Nc"],
+                format_func=lambda name: {
+                    "T24": "T24 · Low pressure compressor outlet temperature",
+                    "T30": "T30 · High pressure compressor outlet temperature",
+                    "T50": "T50 · Low pressure turbine outlet temperature",
+                    "Nc": "Nc · Core speed",
+                }[name],
+            )
+            if readings.empty:
+                st.info("This engine has no recorded sensor readings.")
+            else:
+                st.line_chart(readings, x="cycle", y=sensor, color=FORECAST,
+                              x_label="Operating cycle", y_label=sensor, height=210)
+                st.caption("This is one of the recorded sensor channels. The model uses features derived from multiple channels.")
+        else:
+            st.info("Rerun the proof of concept to generate the sensor history.")
 
-# Tab 2: Model Performance
-with tab2:
-    st.header("Model Performance Metrics")
-    
-    col1, col2, col3, col4 = st.columns(4)
-    
-    with col1:
-        st.metric("RMSE", "12.34", delta="-0.5", delta_color="inverse")
-    
-    with col2:
-        st.metric("MAE", "9.87", delta="-0.3", delta_color="inverse")
-    
-    with col3:
-        st.metric("PHM Score", "234.5", delta="-15", delta_color="inverse")
-    
-    with col4:
-        st.metric("Coverage", "91.2%", delta="+1.2%", delta_color="normal")
-    
-    # Prediction accuracy over time
-    st.subheader("Prediction Accuracy Over Time")
-    
-    dates = pd.date_range(end=datetime.now(), periods=30, freq='D')
-    accuracy_data = pd.DataFrame({
-        'date': dates,
-        'rmse': 12 + np.random.randn(30) * 2,
-        'mae': 10 + np.random.randn(30) * 1.5,
-        'phm_score': 240 + np.random.randn(30) * 20
-    })
-    
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=accuracy_data['date'], y=accuracy_data['rmse'], 
-                            mode='lines+markers', name='RMSE'))
-    fig.add_trace(go.Scatter(x=accuracy_data['date'], y=accuracy_data['mae'], 
-                            mode='lines+markers', name='MAE'))
-    fig.update_layout(
-        xaxis_title="Date",
-        yaxis_title="Error Metric",
-        height=400
-    )
-    st.plotly_chart(fig, use_container_width=True)
-    
-    # Model comparison
-    col_left, col_right = st.columns(2)
-    
-    with col_left:
-        st.subheader("Model Comparison")
-        
-        model_perf = pd.DataFrame({
-            'Model': ['LightGBM', 'TCN-BiLSTM', 'Ensemble'],
-            'RMSE': [13.5, 14.2, 12.3],
-            'MAE': [10.5, 11.0, 9.9],
-            'PHM Score': [245, 258, 235]
-        })
-        
-        st.dataframe(model_perf, use_container_width=True, hide_index=True)
-    
-    with col_right:
-        st.subheader("Confidence Calibration")
-        
-        # Calibration plot
-        predicted_prob = np.linspace(0, 1, 11)
-        observed_freq = predicted_prob + np.random.randn(11) * 0.05
-        observed_freq = np.clip(observed_freq, 0, 1)
-        
+        st.subheader("2. Remaining life forecast")
+        st.caption("Compare the model forecast with the known remaining life in the simulation.")
+        series = predictions[predictions["unit_id"] == unit]
+        current = series.iloc[-1]
         fig = go.Figure()
-        fig.add_trace(go.Scatter(x=predicted_prob, y=observed_freq, 
-                                mode='markers', name='Actual'))
-        fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], 
-                                mode='lines', name='Perfect Calibration', 
-                                line=dict(dash='dash', color='gray')))
+        fig.add_scatter(x=series["cycle"], y=series["RUL_lower"], mode="lines",
+                        line=dict(width=0), hoverinfo="skip", showlegend=False)
+        fig.add_scatter(x=series["cycle"], y=series["RUL_upper"], mode="lines",
+                        line=dict(width=0), fill="tonexty", fillcolor="rgba(85,120,94,.22)",
+                        name="Prediction interval", hoverinfo="skip")
+        fig.add_scatter(x=series["cycle"], y=series["RUL"], mode="lines", name="Simulated actual",
+                        line=dict(color=MUTED, dash="dot"))
+        fig.add_scatter(x=series["cycle"], y=series["RUL_predicted"], mode="lines", name="Forecast",
+                        line=dict(color=FORECAST, width=3))
         fig.update_layout(
-            xaxis_title="Predicted Coverage",
-            yaxis_title="Observed Coverage",
-            height=300
+            height=415, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#faf6ed",
+            font=dict(color=MUTED), hovermode="x unified",
+            margin=dict(l=12, r=12, t=15, b=12),
+            legend=dict(orientation="h", y=-0.22),
+            xaxis=dict(title="Operating cycle", gridcolor=GRID),
+            yaxis=dict(title="Remaining life (cycles)", gridcolor=GRID),
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, use_container_width=True, theme=None, config={"displayModeBar": False})
+    with detail:
+        st.subheader("3. Maintenance decision")
+        st.subheader(engine_label(unit))
+        st.metric("Predicted life remaining", f"{current['RUL_predicted']:.1f} cycles")
+        st.caption(f"Cycle {current['cycle']:.0f} · Prediction interval "
+                   f"{current['RUL_lower']:.1f}–{current['RUL_upper']:.1f} cycles")
+        order = orders_by_asset.get(engine_label(unit))
+        if order:
+            st.warning(order["recommended_action"])
+            st.caption(f"{order['priority'].title()} priority · {order['work_order_id']}")
+        else:
+            st.info("No work order in this demo run.")
 
-# Tab 3: Alerts & Drift
-with tab3:
-    st.header("⚠️ Alerts & Drift Detection")
-    
-    # Active alerts
-    st.subheader("Active Alerts")
-    
-    alerts = pd.DataFrame({
-        'timestamp': [datetime.now() - timedelta(hours=i) for i in range(5)],
-        'severity': ['Critical', 'Warning', 'Warning', 'Info', 'Warning'],
-        'type': ['Drift Detected', 'Low Confidence', 'Model Degradation', 'New Asset', 'High RUL Variance'],
-        'message': [
-            'Feature T24 shows significant drift (PSI=0.25)',
-            'Asset TF-042 prediction confidence below 70%',
-            'Model RMSE increased by 15% over last week',
-            'New asset TF-051 added to fleet',
-            'Asset TF-033 RUL variance exceeds threshold'
-        ]
-    })
-    
-    # Color code by severity
-    def color_severity(val):
-        colors = {
-            'Critical': 'background-color: #ffcccc',
-            'Warning': 'background-color: #fff4cc',
-            'Info': 'background-color: #e6f7ff'
+with maintenance:
+    st.subheader("Generated work orders")
+    if orders:
+        columns = {
+            "work_order_id": "Work order", "asset_id": "Engine", "priority": "Priority",
+            "recommended_action": "Recommended action", "estimated_cost": "Estimated cost",
         }
-        return colors.get(val, '')
-    
-    styled_alerts = alerts.style.applymap(color_severity, subset=['severity'])
-    st.dataframe(styled_alerts, use_container_width=True, hide_index=True)
-    
-    # Drift monitoring
-    st.subheader("Feature Drift Monitoring")
-    
-    drift_data = pd.DataFrame({
-        'feature': ['T24', 'T30', 'T50', 'P2', 'P15', 'Nf', 'Nc', 'epr'],
-        'psi': [0.25, 0.08, 0.12, 0.05, 0.19, 0.03, 0.07, 0.15],
-        'status': ['High', 'Low', 'Moderate', 'Low', 'Moderate', 'Low', 'Low', 'Moderate']
-    })
-    
-    fig = px.bar(
-        drift_data, 
-        x='feature', 
-        y='psi',
-        color='status',
-        labels={'psi': 'Population Stability Index', 'feature': 'Feature'},
-        color_discrete_map={
-            'Low': '#00CC96',
-            'Moderate': '#FFA15A',
-            'High': '#EF553B'
-        }
-    )
-    fig.add_hline(y=0.1, line_dash="dash", line_color="orange", 
-                 annotation_text="Moderate Threshold")
-    fig.add_hline(y=0.2, line_dash="dash", line_color="red", 
-                 annotation_text="High Threshold")
-    fig.update_layout(height=400)
-    st.plotly_chart(fig, use_container_width=True)
+        queue = pd.DataFrame(orders).reindex(columns=list(columns)).rename(columns=columns)
+        st.dataframe(queue, hide_index=True, use_container_width=True, column_config={
+            "Estimated cost": st.column_config.NumberColumn(format="$%,.0f"),
+        })
+    else:
+        st.info("No generated work orders are available.")
 
-# Tab 4: Maintenance Schedule
-with tab4:
-    st.header("📅 Maintenance Schedule")
-    
-    # Timeline view
-    st.subheader("Upcoming Maintenance")
-    
-    schedule = pd.DataFrame({
-        'asset_id': [f'TF-{i:03d}' for i in [12, 23, 42, 7, 33]],
-        'task': ['Inspection', 'Bearing Replacement', 'Critical Repair', 'Routine Service', 'Bearing Replacement'],
-        'scheduled_date': [
-            datetime.now() + timedelta(days=2),
-            datetime.now() + timedelta(days=5),
-            datetime.now() + timedelta(days=1),
-            datetime.now() + timedelta(days=10),
-            datetime.now() + timedelta(days=7)
-        ],
-        'priority': ['Medium', 'High', 'Critical', 'Low', 'High'],
-        'estimated_hours': [4, 8, 12, 2, 8],
-        'crew_assigned': ['Crew A', 'Crew B', 'Crew A+C', 'Crew C', 'Crew B']
-    })
-    
-    schedule = schedule.sort_values('scheduled_date')
-    
-    st.dataframe(
-        schedule.style.applymap(
-            lambda x: 'background-color: #ffcccc' if x == 'Critical' else (
-                'background-color: #fff4cc' if x == 'High' else ''
-            ),
-            subset=['priority']
-        ),
-        use_container_width=True,
-        hide_index=True
-    )
-    
-    # Gantt chart
-    st.subheader("Maintenance Timeline")
-    
-    fig = px.timeline(
-        schedule, 
-        x_start='scheduled_date',
-        x_end=[d + timedelta(hours=h) for d, h in zip(schedule['scheduled_date'], schedule['estimated_hours'])],
-        y='asset_id',
-        color='priority',
-        hover_data=['task', 'crew_assigned'],
-        color_discrete_map={
-            'Critical': '#EF553B',
-            'High': '#FF6692',
-            'Medium': '#FFA15A',
-            'Low': '#00CC96'
-        }
-    )
-    fig.update_layout(height=400)
-    st.plotly_chart(fig, use_container_width=True)
-    
-    # Cost summary
-    col1, col2, col3 = st.columns(3)
-    
-    with col1:
-        st.metric("Scheduled Maintenance Cost", "$125,000")
-    
-    with col2:
-        st.metric("Potential Cost Avoidance", "$450,000")
-    
-    with col3:
-        st.metric("RoI This Quarter", "260%")
+with metrics:
+    st.subheader("Evaluation on simulated engine data")
+    if performance:
+        rmse, mae, coverage = st.columns(3)
+        rmse.metric("RMSE", f"{performance['test_rmse']:.2f} cycles")
+        mae.metric("MAE", f"{performance['test_mae']:.2f} cycles")
+        coverage.metric("Prediction interval coverage", f"{performance['prediction_coverage']:.1%}")
+        st.caption("Coverage is the share of evaluated readings where the simulated remaining life fell inside the model's interval.")
+    else:
+        st.info("No evaluation summary is available.")
 
-# Footer
-st.markdown("---")
-st.markdown("**AERO-PULSE** | Predictive Maintenance Dashboard | Last updated: " + 
-           datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-
-
-# Auto-refresh
-if st.sidebar.checkbox("Auto-refresh", value=False):
-    import time
-    time.sleep(refresh_rate)
-    st.rerun()
+if summary.get("execution_timestamp"):
+    st.caption(f"Demo run · {summary['execution_timestamp'].replace('T', ' ', 1)[:19]}")
