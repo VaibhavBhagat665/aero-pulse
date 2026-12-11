@@ -20,23 +20,34 @@
       "rmse": 37.77803594683027,
       "mae": 28.32,
       "nasa_score": 25970.4084954557,
+      "late_rate": 0.47,
       "coverage": 0.92,
       "mean_interval_width": 108.22
     },
     "Ridge": {
-      "rmse": 22.0293100236184,
-      "mae": 17.113831494710567,
-      "nasa_score": 1560.778403604994,
+      "rmse": 22.029310023618095,
+      "mae": 17.113831494710297,
+      "nasa_score": 1560.7784036050289,
+      "late_rate": 0.57,
       "coverage": 0.93,
-      "mean_interval_width": 83.45143181701313
+      "mean_interval_width": 83.4514318170116
     },
     "LightGBM": {
       "rmse": 20.23947954664516,
       "mae": 14.509074654931037,
       "nasa_score": 1315.359465587526,
+      "late_rate": 0.55,
       "coverage": 0.96,
       "mean_interval_width": 87.71411373649778
+    },
+    "LightGBM (PHM)": {
+      "rmse": 19.689481167242587,
+      "mae": 14.404346282076949,
+      "nasa_score": 884.8394810211267,
+      "late_rate": 0.53,
+      "coverage": 0.97,
+      "mean_interval_width": 83.90069687757291
     }
   },
-  "github_actions_run": "https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48830670920"
+  "github_actions_run": "https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48834181793"
 }
