@@ -272,7 +272,7 @@ with metrics:
 
 with nasa:
     st.subheader("NASA C-MAPSS benchmark")
-    subset = st.selectbox("Benchmark subset", ["FD001", "FD002"])
+    subset = st.selectbox("Benchmark subset", ["FD001", "FD002", "FD003", "FD004"])
     report_path = OUTPUTS.parent / "reports" / f"{subset.lower()}.json"
     if report_path.is_file():
         try:
@@ -296,7 +296,7 @@ with nasa:
                 f"Nominal interval coverage: {report['nominal_coverage']:.0%}. "
                 "A forecast is late when it overestimates the known remaining life."
             )
-            if subset == "FD002":
+            if report.get("operating_regimes", 1) == 6:
                 st.caption("The regime-aware model normalizes sensor readings using six operating conditions learned from fitting engines.")
         except (OSError, ValueError, KeyError, TypeError):
             st.warning(f"The {subset} report could not be read. Rerun the benchmark to regenerate it.")
