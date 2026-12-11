@@ -1,0 +1,62 @@
+{
+  "dataset": "NASA C-MAPSS FD002",
+  "fit_engines": 195,
+  "calibration_engines": 65,
+  "operating_regimes": 6,
+  "test_engines": 259,
+  "seed": 42,
+  "training_rul_cap": 125,
+  "nominal_coverage": 0.9,
+  "targets": {
+    "rmse": 18,
+    "nasa_score": 1800
+  },
+  "input_sha256": {
+    "train_FD002.txt": "dac6c4dbc4e7c1bdeb5747da3d313d05c395bb99801b44a002b26a2ba13d788f",
+    "test_FD002.txt": "de7b5bf7e998a985c378488480528b7c02cff1406a46740def362dda8d9b4e02",
+    "RUL_FD002.txt": "c851dd96a6ea6998d3c4a8f834d3c8013aa90e93a6ed950dc826ad0655b2906b"
+  },
+  "models": {
+    "Age baseline": {
+      "rmse": 41.03713357492616,
+      "mae": 33.04247104247104,
+      "nasa_score": 114221.07103069415,
+      "late_rate": 0.40540540540540543,
+      "coverage": 0.8996138996138996,
+      "mean_interval_width": 113.88803088803088
+    },
+    "Ridge": {
+      "rmse": 31.265590085368725,
+      "mae": 23.41875728448899,
+      "nasa_score": 14924.829322796448,
+      "late_rate": 0.4826254826254826,
+      "coverage": 0.861003861003861,
+      "mean_interval_width": 80.21209679438438
+    },
+    "LightGBM": {
+      "rmse": 27.913143147912344,
+      "mae": 20.006742868194532,
+      "nasa_score": 9349.90178623788,
+      "late_rate": 0.42084942084942084,
+      "coverage": 0.8648648648648649,
+      "mean_interval_width": 73.69035759305112
+    },
+    "LightGBM (PHM)": {
+      "rmse": 30.395888574339157,
+      "mae": 21.147446484548514,
+      "nasa_score": 17524.14186853834,
+      "late_rate": 0.3861003861003861,
+      "coverage": 0.8494208494208494,
+      "mean_interval_width": 74.81836397781231
+    },
+    "LightGBM (PHM, regime-aware)": {
+      "rmse": 29.549284079170995,
+      "mae": 20.421679193764373,
+      "nasa_score": 15905.233965417225,
+      "late_rate": 0.3667953667953668,
+      "coverage": 0.8532818532818532,
+      "mean_interval_width": 73.98951309346084
+    }
+  },
+  "github_actions_run": "https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48836015717"
+}

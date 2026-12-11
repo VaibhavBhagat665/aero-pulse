@@ -12,7 +12,7 @@
 #     "tqdm==4.67.1",
 # ]
 # ///
-"""Compare age-only, Ridge and LightGBM models on the official FD001 test set."""
+"""Compare remaining life models on the official C-MAPSS test splits."""
 
 import argparse
 import hashlib
@@ -23,6 +23,7 @@ import sys
 from lightgbm import LGBMRegressor
 import numpy as np
 import pandas as pd
+from sklearn.cluster import KMeans
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -35,8 +36,11 @@ from aeropulse.schemas import Subset
 
 SEED = 42
 RUL_CAP = 125
-CALIBRATION_ENGINES = 25
 NOMINAL_COVERAGE = 0.90
+BENCHMARKS = {
+    Subset.FD001: (100, 100, 1, 13, 300),
+    Subset.FD002: (260, 259, 6, 18, 1800),
+}
 
 
 def ordered_telemetry(frame: pd.DataFrame, split: str) -> pd.DataFrame:
@@ -60,6 +64,28 @@ def causal_features(frame: pd.DataFrame, sensors: list[str]) -> pd.DataFrame:
     ], axis=1)
 
 
+def regime_features(fit, train, test, sensors, n_regimes):
+    conditions = ["op1", "op2", "op3"]
+    scaler = StandardScaler().fit(fit[conditions])
+    cluster = KMeans(n_clusters=n_regimes, n_init=10, random_state=SEED)
+    fit_regimes = cluster.fit_predict(scaler.transform(fit[conditions]))
+    means = fit[sensors].groupby(fit_regimes).mean()
+    scale_floor = fit[sensors].std(ddof=0).to_numpy() * 0.01
+    scales = np.maximum(
+        fit[sensors].groupby(fit_regimes).std(ddof=0).to_numpy(), scale_floor,
+    )
+
+    def transform(frame):
+        regimes = cluster.predict(scaler.transform(frame[conditions]))
+        normalized = frame.copy()
+        normalized[sensors] = (
+            frame[sensors].to_numpy() - means.loc[regimes].to_numpy()
+        ) / scales[regimes]
+        return causal_features(normalized, sensors)
+
+    return transform(train), transform(test)
+
+
 def calibration_endpoints(frame: pd.DataFrame, rng: np.random.Generator) -> pd.Index:
     indices = []
     for _, engine in frame.groupby("unit", sort=True):
@@ -81,26 +107,47 @@ def evaluate(test_truth, predictions, calibration_truth, calibration_predictions
         "rmse": float(np.sqrt(np.mean(error ** 2))),
         "mae": float(np.mean(np.abs(error))),
         "nasa_score": float(np.sum(penalties)),
+        "late_rate": float(np.mean(error > 0)),
         "coverage": float(np.mean((lower <= test_truth) & (test_truth <= upper))),
         "mean_interval_width": float(np.mean(upper - lower)),
     }
 
 
-def benchmark(data_dir: Path) -> dict:
-    train, test, truth = load_all_data(data_dir, Subset.FD001, use_polars=False)
+def make_phm_objective(label_offset: float):
+    """Build a near-failure-weighted PHM objective for centered training targets."""
+    def objective(centered_target, centered_prediction):
+        error = centered_prediction - centered_target
+        scale = np.where(error < 0, 13.0, 10.0)
+        distance = np.abs(error) / scale
+        # Continue quadratically beyond the exponential tail to bound curvature.
+        exponential = np.exp(np.minimum(distance, 8.0))
+        weight = 1.0 + np.exp(-np.maximum(centered_target + label_offset, 0.0) / 25.0)
+        gradient = weight * np.sign(error) * exponential / scale
+        gradient *= 1.0 + np.maximum(distance - 8.0, 0.0)
+        hessian = weight * exponential / scale**2
+        return gradient, hessian
+
+    return objective
+
+
+def benchmark(data_dir: Path, subset: Subset = Subset.FD001) -> dict:
+    train_count, test_count, n_regimes, rmse_target, nasa_target = BENCHMARKS[subset]
+    calibration_count = train_count // 4
+    train, test, truth = load_all_data(data_dir, subset, use_polars=False)
     train = ordered_telemetry(train, "Training")
     test = ordered_telemetry(test, "Test")
     truth = np.atleast_1d(truth)
     fit_ids = np.sort(train["unit"].unique())
     test_ids = np.sort(test["unit"].unique())
-    expected_ids = np.arange(1, 101)
-    if not np.array_equal(fit_ids, expected_ids) or not np.array_equal(test_ids, expected_ids):
-        raise ValueError("The official FD001 train and test splits each contain engine IDs 1 to 100.")
+    if not np.array_equal(fit_ids, np.arange(1, train_count + 1)) or not np.array_equal(
+        test_ids, np.arange(1, test_count + 1)
+    ):
+        raise ValueError(f"{subset.value} requires {train_count} train and {test_count} test engines.")
     if truth.shape != (len(test_ids),) or not np.isfinite(truth).all() or (truth < 0).any():
-        raise ValueError("FD001 test truth must contain one finite, nonnegative RUL per test engine.")
+        raise ValueError(f"{subset.value} requires one finite, nonnegative RUL per test engine.")
 
     rng = np.random.default_rng(SEED)
-    calibration_ids = rng.choice(fit_ids, size=CALIBRATION_ENGINES, replace=False)
+    calibration_ids = rng.choice(fit_ids, size=calibration_count, replace=False)
     fit_mask = ~train["unit"].isin(calibration_ids)
     fit = train.loc[fit_mask]
     calibration = train.loc[~fit_mask]
@@ -121,31 +168,50 @@ def benchmark(data_dir: Path) -> dict:
         ),
     }
 
-    models = {
-        "Ridge": make_pipeline(StandardScaler(), Ridge(alpha=10.0)),
-        "LightGBM": LGBMRegressor(
-            n_estimators=300, learning_rate=0.035, num_leaves=31, min_child_samples=30,
-            random_state=SEED, n_jobs=1, verbosity=-1,
-        ),
-    }
-    for name, model in models.items():
-        model.fit(train_features.loc[fit_mask], train_target.loc[fit_mask])
-        predictions = np.clip(model.predict(test_features), 0, RUL_CAP)
-        cal_predictions = np.clip(model.predict(train_features.loc[cal_rows]), 0, RUL_CAP)
+    tree_options = dict(
+        n_estimators=300, learning_rate=0.035, num_leaves=31, min_child_samples=30,
+        random_state=SEED, n_jobs=1, verbosity=-1,
+    )
+    # LightGBM's custom objective begins at zero, so start at the fitting-set mean
+    # by centering the target and adding the offset back during prediction.
+    target_offset = float(train_target.loc[fit_mask].mean())
+    models = (
+        ("Ridge", make_pipeline(StandardScaler(), Ridge(alpha=10.0)), 0.0),
+        ("LightGBM", LGBMRegressor(**tree_options), 0.0),
+        ("LightGBM (PHM)", LGBMRegressor(
+            objective=make_phm_objective(target_offset), **tree_options,
+        ), target_offset),
+    )
+    def score_model(name, model, offset, train_inputs, test_inputs):
+        model.fit(train_inputs.loc[fit_mask], train_target.loc[fit_mask] - offset)
+        predictions = np.clip(model.predict(test_inputs) + offset, 0, RUL_CAP)
+        cal_predictions = np.clip(model.predict(train_inputs.loc[cal_rows]) + offset, 0, RUL_CAP)
         scores[name] = evaluate(truth, predictions, cal_truth, cal_predictions)
 
+    for name, model, offset in models:
+        score_model(name, model, offset, train_features, test_features)
+
+    if n_regimes > 1:
+        regime_train, regime_test = regime_features(fit, train, test, sensors, n_regimes)
+        score_model(
+            "LightGBM (PHM, regime-aware)",
+            LGBMRegressor(objective=make_phm_objective(target_offset), **tree_options),
+            target_offset, regime_train, regime_test.loc[test_rows],
+        )
+
     return {
-        "dataset": "NASA C-MAPSS FD001",
+        "dataset": f"NASA C-MAPSS {subset.value}",
         "fit_engines": int(fit["unit"].nunique()),
-        "calibration_engines": CALIBRATION_ENGINES,
+        "calibration_engines": calibration_count,
+        "operating_regimes": n_regimes,
         "test_engines": int(len(test_ids)),
         "seed": SEED,
         "training_rul_cap": RUL_CAP,
         "nominal_coverage": NOMINAL_COVERAGE,
-        "targets": {"rmse": 13, "nasa_score": 300},
+        "targets": {"rmse": rmse_target, "nasa_score": nasa_target},
         "input_sha256": {
             name: hashlib.sha256((data_dir / name).read_bytes()).hexdigest()
-            for name in ("train_FD001.txt", "test_FD001.txt", "RUL_FD001.txt")
+            for name in (f"{prefix}_{subset.value}.txt" for prefix in ("train", "test", "RUL"))
         },
         "models": scores,
     }
@@ -153,20 +219,23 @@ def benchmark(data_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--subset", choices=[subset.value for subset in BENCHMARKS], default="FD001")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "raw")
-    parser.add_argument("--output", type=Path, default=ROOT / "reports" / "fd001.json")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        report = benchmark(args.data_dir)
+        report = benchmark(args.data_dir, Subset(args.subset))
     except (OSError, ValueError) as error:
-        parser.exit(1, f"FD001 benchmark failed: {error}\n")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"Saved FD001 results to {args.output}")
+        parser.exit(1, f"{args.subset} benchmark failed: {error}\n")
+    output = args.output or ROOT / "reports" / f"{args.subset.lower()}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved {args.subset} results to {output}")
     for name, result in report["models"].items():
         print(
-            f"{name:12s} RMSE {result['rmse']:6.2f}  MAE {result['mae']:6.2f}  "
-            f"NASA score {result['nasa_score']:8.2f}  Coverage {result['coverage']:.1%}"
+            f"{name:15s} RMSE {result['rmse']:6.2f}  MAE {result['mae']:6.2f}  "
+            f"NASA score {result['nasa_score']:8.2f}  Late {result['late_rate']:.1%}  "
+            f"Coverage {result['coverage']:.1%}"
         )
 
 
