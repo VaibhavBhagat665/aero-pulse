@@ -56,13 +56,13 @@ jobs:
               "",
               f"Scored one terminal forecast per official test engine ({report['test_engines']} engines).",
               "",
-              "| Model | RMSE (cycles) | MAE (cycles) | NASA score | Observed coverage |",
-              "|---|---:|---:|---:|---:|",
+              "| Model | RMSE (cycles) | MAE (cycles) | NASA score | Late forecasts | Observed coverage |",
+              "|---|---:|---:|---:|---:|---:|",
           ]
           for name, metrics in report["models"].items():
               rows.append(
                   f"| {name} | {metrics['rmse']:.2f} | {metrics['mae']:.2f} | "
-                  f"{metrics['nasa_score']:.2f} | {metrics['coverage']:.1%} |"
+                  f"{metrics['nasa_score']:.2f} | {metrics['late_rate']:.1%} | {metrics['coverage']:.1%} |"
               )
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("\n".join(rows) + "\n")

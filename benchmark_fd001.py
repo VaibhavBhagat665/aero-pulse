@@ -81,9 +81,27 @@ def evaluate(test_truth, predictions, calibration_truth, calibration_predictions
         "rmse": float(np.sqrt(np.mean(error ** 2))),
         "mae": float(np.mean(np.abs(error))),
         "nasa_score": float(np.sum(penalties)),
+        "late_rate": float(np.mean(error > 0)),
         "coverage": float(np.mean((lower <= test_truth) & (test_truth <= upper))),
         "mean_interval_width": float(np.mean(upper - lower)),
     }
+
+
+def make_phm_objective(label_offset: float):
+    """Build a near-failure-weighted PHM objective for centered training targets."""
+    def objective(centered_target, centered_prediction):
+        error = centered_prediction - centered_target
+        scale = np.where(error < 0, 13.0, 10.0)
+        distance = np.abs(error) / scale
+        # Continue quadratically beyond the exponential tail to bound curvature.
+        exponential = np.exp(np.minimum(distance, 8.0))
+        weight = 1.0 + np.exp(-np.maximum(centered_target + label_offset, 0.0) / 25.0)
+        gradient = weight * np.sign(error) * exponential / scale
+        gradient *= 1.0 + np.maximum(distance - 8.0, 0.0)
+        hessian = weight * exponential / scale**2
+        return gradient, hessian
+
+    return objective
 
 
 def benchmark(data_dir: Path) -> dict:
@@ -121,17 +139,24 @@ def benchmark(data_dir: Path) -> dict:
         ),
     }
 
-    models = {
-        "Ridge": make_pipeline(StandardScaler(), Ridge(alpha=10.0)),
-        "LightGBM": LGBMRegressor(
-            n_estimators=300, learning_rate=0.035, num_leaves=31, min_child_samples=30,
-            random_state=SEED, n_jobs=1, verbosity=-1,
-        ),
-    }
-    for name, model in models.items():
-        model.fit(train_features.loc[fit_mask], train_target.loc[fit_mask])
-        predictions = np.clip(model.predict(test_features), 0, RUL_CAP)
-        cal_predictions = np.clip(model.predict(train_features.loc[cal_rows]), 0, RUL_CAP)
+    tree_options = dict(
+        n_estimators=300, learning_rate=0.035, num_leaves=31, min_child_samples=30,
+        random_state=SEED, n_jobs=1, verbosity=-1,
+    )
+    # LightGBM's custom objective begins at zero, so start at the fitting-set mean
+    # by centering the target and adding the offset back during prediction.
+    target_offset = float(train_target.loc[fit_mask].mean())
+    models = (
+        ("Ridge", make_pipeline(StandardScaler(), Ridge(alpha=10.0)), 0.0),
+        ("LightGBM", LGBMRegressor(**tree_options), 0.0),
+        ("LightGBM (PHM)", LGBMRegressor(
+            objective=make_phm_objective(target_offset), **tree_options,
+        ), target_offset),
+    )
+    for name, model, offset in models:
+        model.fit(train_features.loc[fit_mask], train_target.loc[fit_mask] - offset)
+        predictions = np.clip(model.predict(test_features) + offset, 0, RUL_CAP)
+        cal_predictions = np.clip(model.predict(train_features.loc[cal_rows]) + offset, 0, RUL_CAP)
         scores[name] = evaluate(truth, predictions, cal_truth, cal_predictions)
 
     return {
@@ -165,8 +190,9 @@ def main() -> None:
     print(f"Saved FD001 results to {args.output}")
     for name, result in report["models"].items():
         print(
-            f"{name:12s} RMSE {result['rmse']:6.2f}  MAE {result['mae']:6.2f}  "
-            f"NASA score {result['nasa_score']:8.2f}  Coverage {result['coverage']:.1%}"
+            f"{name:15s} RMSE {result['rmse']:6.2f}  MAE {result['mae']:6.2f}  "
+            f"NASA score {result['nasa_score']:8.2f}  Late {result['late_rate']:.1%}  "
+            f"Coverage {result['coverage']:.1%}"
         )
 
 
