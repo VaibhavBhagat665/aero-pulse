@@ -1,4 +1,4 @@
-name: NASA FD001 benchmark
+name: NASA C-MAPSS benchmark
 
 on:
   workflow_dispatch:
@@ -14,8 +14,21 @@ permissions:
 
 jobs:
   benchmark:
+    name: Benchmark ${{ matrix.subset }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - subset: FD001
+            slug: fd001
+          - subset: FD002
+            slug: fd002
+    env:
+      CMAPSS_SUBSET: ${{ matrix.subset }}
+      CMAPSS_REPORT: reports/${{ matrix.slug }}.json
+      OMP_NUM_THREADS: '2'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,15 +47,18 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
+          import os
 
           root = Path("data/raw")
+          subset = os.environ["CMAPSS_SUBSET"]
           with ZipFile(root / "CMAPSSData.zip") as archive:
-              for name in ("train_FD001.txt", "test_FD001.txt", "RUL_FD001.txt"):
+              for prefix in ("train", "test", "RUL"):
+                  name = f"{prefix}_{subset}.txt"
                   entry, = (item for item in archive.namelist() if Path(item).name == name)
                   (root / name).write_bytes(archive.read(entry))
           PY
       - name: Run benchmark on the hosted runner
-        run: uv run --python 3.11 --script benchmark_fd001.py
+        run: uv run --python 3.11 --script benchmark_fd001.py --subset "$CMAPSS_SUBSET"
       - name: Summarize benchmark
         run: |
           python - <<'PY'
@@ -50,25 +66,25 @@ jobs:
           import os
           from pathlib import Path
 
-          report = json.loads(Path("reports/fd001.json").read_text(encoding="utf-8"))
+          report = json.loads(Path(os.environ["CMAPSS_REPORT"]).read_text(encoding="utf-8"))
           rows = [
-              "## NASA C-MAPSS FD001",
+              f"## {report['dataset']}",
               "",
               f"Scored one terminal forecast per official test engine ({report['test_engines']} engines).",
               "",
-              "| Model | RMSE (cycles) | MAE (cycles) | NASA score | Observed coverage |",
-              "|---|---:|---:|---:|---:|",
+              "| Model | RMSE (cycles) | MAE (cycles) | NASA score | Late forecasts | Observed coverage |",
+              "|---|---:|---:|---:|---:|---:|",
           ]
           for name, metrics in report["models"].items():
               rows.append(
                   f"| {name} | {metrics['rmse']:.2f} | {metrics['mae']:.2f} | "
-                  f"{metrics['nasa_score']:.2f} | {metrics['coverage']:.1%} |"
+                  f"{metrics['nasa_score']:.2f} | {metrics['late_rate']:.1%} | {metrics['coverage']:.1%} |"
               )
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("\n".join(rows) + "\n")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: fd001-benchmark
-          path: reports/fd001.json
+          name: ${{ matrix.slug }}-benchmark
+          path: ${{ env.CMAPSS_REPORT }}
           if-no-files-found: error

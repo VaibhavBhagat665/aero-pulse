@@ -271,8 +271,9 @@ with metrics:
         st.info("No evaluation summary is available.")
 
 with nasa:
-    st.subheader("NASA C-MAPSS FD001 benchmark")
-    report_path = OUTPUTS.parent / "reports" / "fd001.json"
+    st.subheader("NASA C-MAPSS benchmark")
+    subset = st.selectbox("Benchmark subset", ["FD001", "FD002"])
+    report_path = OUTPUTS.parent / "reports" / f"{subset.lower()}.json"
     if report_path.is_file():
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -283,6 +284,7 @@ with nasa:
                     "RMSE (cycles)": f"{result['rmse']:.2f}",
                     "MAE (cycles)": f"{result['mae']:.2f}",
                     "NASA score": f"{result['nasa_score']:.2f}",
+                    "Late forecasts": f"{result['late_rate']:.1%}" if "late_rate" in result else "—",
                     "Observed coverage": f"{result['coverage']:.1%}",
                     "Mean interval width (cycles)": f"{result['mean_interval_width']:.2f}",
                 })
@@ -291,13 +293,16 @@ with nasa:
                 f"{report['test_engines']} official test engines, one forecast per engine. "
                 f"Poster targets: RMSE ≤ {report['targets']['rmse']} cycles and "
                 f"NASA score ≤ {report['targets']['nasa_score']}. "
-                f"Nominal interval coverage: {report['nominal_coverage']:.0%}."
+                f"Nominal interval coverage: {report['nominal_coverage']:.0%}. "
+                "A forecast is late when it overestimates the known remaining life."
             )
+            if subset == "FD002":
+                st.caption("The regime-aware model normalizes sensor readings using six operating conditions learned from fitting engines.")
         except (OSError, ValueError, KeyError, TypeError):
-            st.warning("The FD001 report could not be read. Rerun the benchmark to regenerate it.")
+            st.warning(f"The {subset} report could not be read. Rerun the benchmark to regenerate it.")
     else:
-        st.info("Run the FD001 benchmark to see measured results here.")
-        st.code(r"uv run --python 3.11 --script .\benchmark_fd001.py", language="powershell")
+        st.info(f"Download the {subset} report from the NASA C-MAPSS GitHub Actions run "
+                f"and place it in reports/{subset.lower()}.json.")
 
 if summary.get("execution_timestamp"):
     st.caption(f"Demo run · {summary['execution_timestamp'].replace('T', ' ', 1)[:19]}")
