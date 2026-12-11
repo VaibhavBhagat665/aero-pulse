@@ -11,6 +11,11 @@ import streamlit as st
 
 OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
 HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
+DEMO_COMMAND = (
+    "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
+    "--with scikit-learn --with lightgbm --with polars --with pydantic --with structlog --with requests "
+    "python PROOF_OF_CONCEPT.py"
+)
 FORECAST = "#345846"
 MUTED = "#615d51"
 GRID = "#ded7c8"
@@ -84,13 +89,12 @@ try:
     predictions = pd.read_csv(OUTPUTS / "04_predictions.csv")
     orders = read_json("06_work_orders.json", [])
     summary = read_json("00_SUMMARY_REPORT.json", {})
+    reviews = read_json("08_review_queue.json", [])
+    replay_path = OUTPUTS / "07_triage_replay.csv"
+    replay = pd.read_csv(replay_path, keep_default_na=False) if replay_path.is_file() else None
 except FileNotFoundError:
     st.info("Run the proof of concept from the project folder, then reload this page.")
-    st.code(
-        "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
-        "--with scikit-learn --with lightgbm python PROOF_OF_CONCEPT.py",
-        language="powershell",
-    )
+    st.code(DEMO_COMMAND, language="powershell")
     st.stop()
 except (ValueError, OSError) as error:
     st.error(f"Could not read the demo outputs: {error}")
@@ -112,11 +116,20 @@ default_unit = min(
         "predicted_rul", float("inf")
     ),
 )
+state_names = {
+    "S0": "Healthy", "S1": "Watch", "S2": "Preventive",
+    "S3": "Critical", "S4": "Human review",
+}
+
+if replay is None:
+    st.info("These are older demo outputs. Regenerate them to enable cycle replay.")
+    with st.expander("Show the command"):
+        st.code(DEMO_COMMAND, language="powershell")
 
 a, b, c, d = st.columns(4)
 a.metric("Engines forecast", len(latest))
 b.metric("Lowest forecast", f"{latest['RUL_predicted'].min():.1f} cycles")
-c.metric("Work orders", len(orders))
+c.metric("Generated work orders", len(orders))
 d.metric("Model", performance.get("model_type", "—"))
 
 fleet, maintenance, metrics = st.tabs(["Engine forecasts", "Maintenance queue", "Model performance"])
@@ -128,11 +141,26 @@ with fleet:
             "Engine", engine_options, index=engine_options.index(default_unit),
             format_func=engine_label,
         )
+        series = predictions[predictions["unit_id"] == unit]
+        engine_replay = None
+        if replay is not None:
+            engine_replay = replay[replay["unit_id"] == unit].sort_values("cycle")
+            if not engine_replay.empty:
+                cycles = engine_replay["cycle"].tolist()
+                selected_cycle = st.select_slider(
+                    "Replay through cycle", options=cycles, value=cycles[-1],
+                    key=f"cycle-{unit}",
+                )
+                engine_replay = engine_replay[engine_replay["cycle"] <= selected_cycle]
+                series = series[series["cycle"] <= selected_cycle]
+        current = series.iloc[-1]
         st.subheader("1. Sensor readings")
         telemetry_path = OUTPUTS / "01_raw_data.csv"
         if telemetry_path.is_file():
             telemetry = pd.read_csv(telemetry_path)
-            readings = telemetry.loc[telemetry["unit_id"] == unit].sort_values("cycle")
+            readings = telemetry.loc[
+                (telemetry["unit_id"] == unit) & (telemetry["cycle"] <= current["cycle"])
+            ].sort_values("cycle")
             sensor = st.selectbox(
                 "Sensor", ["T24", "T30", "T50", "Nc"],
                 format_func=lambda name: {
@@ -153,8 +181,6 @@ with fleet:
 
         st.subheader("2. Remaining life forecast")
         st.caption("Compare the model forecast with the known remaining life in the simulation.")
-        series = predictions[predictions["unit_id"] == unit]
-        current = series.iloc[-1]
         fig = go.Figure()
         fig.add_scatter(x=series["cycle"], y=series["RUL_lower"], mode="lines",
                         line=dict(width=0), hoverinfo="skip", showlegend=False)
@@ -181,7 +207,29 @@ with fleet:
         st.caption(f"Cycle {current['cycle']:.0f} · Prediction interval "
                    f"{current['RUL_lower']:.1f}–{current['RUL_upper']:.1f} cycles")
         order = orders_by_asset.get(engine_label(unit))
-        if order:
+        if engine_replay is not None and not engine_replay.empty:
+            decision = engine_replay.iloc[-1]
+            before, after = decision["state_from"], decision["state_to"]
+            st.metric("Triage state", f"{after} · {state_names[after]}")
+            if before != after:
+                st.caption(f"Transition at this cycle: {before} → {after}")
+            st.write(decision["reason"])
+            st.caption(f"Anomaly score {decision['anomaly_score']:.2f} · "
+                       f"Forecast slope {decision['velocity']:.2f} cycles per cycle · "
+                       f"Missing sensor readings {decision['missing_fraction']:.1%}")
+            if after in {"S2", "S3", "S4"}:
+                st.warning(decision["action"])
+            else:
+                st.info(decision["action"])
+            events = engine_replay.loc[
+                engine_replay["event_id"] != "", ["cycle", "state_to", "event_id"]
+            ]
+            if not events.empty:
+                st.caption("Work orders and review items through this cycle")
+                st.dataframe(events.rename(columns={
+                    "cycle": "Cycle", "state_to": "State", "event_id": "Reference"
+                }), hide_index=True, use_container_width=True)
+        elif order:
             st.warning(order["recommended_action"])
             st.caption(f"{order['priority'].title()} priority · {order['work_order_id']}")
         else:
@@ -191,15 +239,23 @@ with maintenance:
     st.subheader("Generated work orders")
     if orders:
         columns = {
-            "work_order_id": "Work order", "asset_id": "Engine", "priority": "Priority",
-            "recommended_action": "Recommended action", "estimated_cost": "Estimated cost",
+            "work_order_id": "Work order", "asset_id": "Engine", "cycle": "Cycle", "priority": "Priority",
+            "recommended_action": "Recommended action", "estimated_cost": "Estimated cost (USD)",
         }
         queue = pd.DataFrame(orders).reindex(columns=list(columns)).rename(columns=columns)
         st.dataframe(queue, hide_index=True, use_container_width=True, column_config={
-            "Estimated cost": st.column_config.NumberColumn(format="$%,.0f"),
+            "Estimated cost (USD)": st.column_config.NumberColumn(format="%.0f"),
         })
     else:
         st.info("No generated work orders are available.")
+    st.subheader("Human review")
+    if reviews:
+        st.dataframe(pd.DataFrame(reviews).rename(columns={
+            "review_id": "Review item", "asset_id": "Engine", "cycle": "Cycle",
+            "reason": "Reason", "recommended_action": "Recommended action",
+        }), hide_index=True, use_container_width=True)
+    else:
+        st.info("No human review items were recorded for this demo run.")
 
 with metrics:
     st.subheader("Evaluation on simulated engine data")

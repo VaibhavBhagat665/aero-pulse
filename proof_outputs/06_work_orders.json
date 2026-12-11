@@ -1,44 +1,92 @@
 [
   {
-    "work_order_id": "WO-20261210-008",
+    "work_order_id": "WO-TF-008-S2-00020",
     "asset_id": "TF-008",
-    "timestamp": "2026-12-10T16:14:29.874837",
-    "predicted_rul": 2.797136359862357,
-    "confidence_interval": [
-      0.0,
-      10.387786938191638
+    "cycle": 20,
+    "timestamp": "2026-12-11T22:10:09.219251",
+    "predicted_rul": 118.59918237657153,
+    "prediction_interval": [
+      111.00853179824225,
+      126.18983295490082
     ],
-    "health_state": "S4_URGENT",
-    "priority": "CRITICAL",
-    "recommended_action": "Schedule maintenance within 2 cycles",
+    "health_state": "S2",
+    "priority": "HIGH",
+    "recommended_action": "Plan preventive maintenance within 15 cycles",
     "estimated_cost": 24000.0
   },
   {
-    "work_order_id": "WO-20261210-009",
+    "work_order_id": "WO-TF-008-S3-00104",
+    "asset_id": "TF-008",
+    "cycle": 104,
+    "timestamp": "2026-12-11T22:10:09.219251",
+    "predicted_rul": 27.136488456918237,
+    "prediction_interval": [
+      19.545837878588955,
+      34.72713903524752
+    ],
+    "health_state": "S3",
+    "priority": "CRITICAL",
+    "recommended_action": "Request immediate maintenance assessment",
+    "estimated_cost": 24000.0
+  },
+  {
+    "work_order_id": "WO-TF-009-S2-00005",
     "asset_id": "TF-009",
-    "timestamp": "2026-12-10T16:14:29.879945",
-    "predicted_rul": 2.28370266731927,
-    "confidence_interval": [
-      0.0,
-      9.874353245648551
+    "cycle": 5,
+    "timestamp": "2026-12-11T22:10:09.219251",
+    "predicted_rul": 148.30603105951545,
+    "prediction_interval": [
+      140.71538048118617,
+      155.89668163784472
     ],
-    "health_state": "S4_URGENT",
-    "priority": "CRITICAL",
-    "recommended_action": "Schedule maintenance within 2 cycles",
+    "health_state": "S2",
+    "priority": "HIGH",
+    "recommended_action": "Plan preventive maintenance within 15 cycles",
     "estimated_cost": 24000.0
   },
   {
-    "work_order_id": "WO-20261210-010",
-    "asset_id": "TF-010",
-    "timestamp": "2026-12-10T16:14:29.882926",
-    "predicted_rul": 3.0639466850226076,
-    "confidence_interval": [
-      0.0,
-      10.654597263351889
+    "work_order_id": "WO-TF-009-S3-00126",
+    "asset_id": "TF-009",
+    "cycle": 126,
+    "timestamp": "2026-12-11T22:10:09.219251",
+    "predicted_rul": 27.027454893257147,
+    "prediction_interval": [
+      19.436804314927866,
+      34.61810547158643
     ],
-    "health_state": "S4_URGENT",
+    "health_state": "S3",
     "priority": "CRITICAL",
-    "recommended_action": "Schedule maintenance within 3 cycles",
+    "recommended_action": "Request immediate maintenance assessment",
+    "estimated_cost": 24000.0
+  },
+  {
+    "work_order_id": "WO-TF-010-S2-00012",
+    "asset_id": "TF-010",
+    "cycle": 12,
+    "timestamp": "2026-12-11T22:10:09.219251",
+    "predicted_rul": 140.03592129539132,
+    "prediction_interval": [
+      132.44527071706204,
+      147.6265718737206
+    ],
+    "health_state": "S2",
+    "priority": "HIGH",
+    "recommended_action": "Plan preventive maintenance within 15 cycles",
+    "estimated_cost": 24000.0
+  },
+  {
+    "work_order_id": "WO-TF-010-S3-00121",
+    "asset_id": "TF-010",
+    "cycle": 121,
+    "timestamp": "2026-12-11T22:10:09.219251",
+    "predicted_rul": 25.508038631266697,
+    "prediction_interval": [
+      17.917388052937415,
+      33.098689209595975
+    ],
+    "health_state": "S3",
+    "priority": "CRITICAL",
+    "recommended_action": "Request immediate maintenance assessment",
     "estimated_cost": 24000.0
   }
 ]

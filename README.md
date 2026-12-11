@@ -52,6 +52,27 @@ graph TB
 
 ## Quick Start
 
+### Run the simulated triage replay on Windows
+
+From the `aero-pulse` folder, with `uv` installed, generate the demo artifacts:
+
+```powershell
+uv run --no-project --python 3.11 --with numpy --with pandas --with scipy --with scikit-learn --with lightgbm --with polars --with pydantic --with structlog --with requests python .\PROOF_OF_CONCEPT.py
+```
+
+Then start the dashboard:
+
+```powershell
+uv run --no-project --python 3.11 --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
+```
+
+Open [localhost:8501](http://localhost:8501), choose an engine, and move the
+cycle slider. The replay shows sensor readings, saved forecasts, and the reason
+for each triage decision. S2 and S3 can generate work orders. S4 adds an item to
+the human review queue. This demo uses simulated data and saved local artifacts.
+TF-010 includes an intentionally simulated sensor outage at cycles 120–122 so
+you can see the human review path separately from preventive and critical work.
+
 ### Prerequisites
 
 - Python 3.11+

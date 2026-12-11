@@ -20,6 +20,15 @@ from pathlib import Path
 import json
 from datetime import datetime
 import pickle
+import sys
+
+import polars as pl
+
+# Resolve local package imports for the standalone uv command.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from aeropulse.anomaly.baseline import HealthyBaselineDetector
+from aeropulse.schemas import FSMState
+from aeropulse.triage.fsm import FSMTriageAgent
 
 print("=" * 80)
 print("🚀 AERO-PULSE PROOF OF CONCEPT - REAL EXECUTION")
@@ -28,7 +37,7 @@ print(f"Start Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 print()
 
 # Create output directory
-output_dir = Path("proof_outputs")
+output_dir = Path(__file__).resolve().parent / "proof_outputs"
 output_dir.mkdir(exist_ok=True)
 
 # ============================================================================
@@ -97,6 +106,10 @@ for i, lifespan in enumerate(unit_lifespans, 1):
     print(f"   ✅ Unit {i}: {lifespan} cycles, RUL range [0, {lifespan}]")
 
 full_data = pd.concat(units_data, ignore_index=True)
+sensor_cols = full_data.columns.difference(["unit_id", "cycle", "RUL"])
+# Inject a labeled test scenario so the replay demonstrates human review.
+sensor_outage = (full_data["unit_id"] == 10) & full_data["cycle"].between(120, 122)
+full_data.loc[sensor_outage, sensor_cols] = np.nan
 
 # Save raw data
 raw_data_path = output_dir / "01_raw_data.csv"
@@ -196,15 +209,14 @@ print()
 print("🤖 STEP 4: Training LightGBM Model...")
 print("-" * 80)
 
+X_train = train_data[feature_cols].values
+y_train = train_data["RUL"].values
+X_test = test_data[feature_cols].values
+y_test = test_data["RUL"].values
+
 try:
     import lightgbm as lgb
-    
-    X_train = train_data[feature_cols].values
-    y_train = train_data['RUL'].values
-    
-    X_test = test_data[feature_cols].values
-    y_test = test_data['RUL'].values
-    
+
     # Train model
     print("   Training LightGBM...")
     model = lgb.LGBMRegressor(
@@ -212,6 +224,7 @@ try:
         max_depth=5,
         learning_rate=0.1,
         random_state=42,
+        n_jobs=1,
         verbose=-1
     )
     
@@ -221,51 +234,22 @@ try:
     y_train_pred = model.predict(X_train)
     y_test_pred = model.predict(X_test)
     
-    # Metrics
-    train_rmse = np.sqrt(np.mean((y_train - y_train_pred) ** 2))
-    test_rmse = np.sqrt(np.mean((y_test - y_test_pred) ** 2))
-    
-    train_mae = np.mean(np.abs(y_train - y_train_pred))
-    test_mae = np.mean(np.abs(y_test - y_test_pred))
-    
-    print(f"   ✅ Model trained successfully!")
-    print(f"   Training RMSE: {train_rmse:.2f} cycles")
-    print(f"   Training MAE: {train_mae:.2f} cycles")
-    print(f"   Test RMSE: {test_rmse:.2f} cycles")
-    print(f"   Test MAE: {test_mae:.2f} cycles")
-    
-    # Save model
-    model_path = output_dir / "03_trained_model.pkl"
-    with open(model_path, 'wb') as f:
-        pickle.dump(model, f)
-    print(f"   📄 Model saved: {model_path}")
-    
-    model_trained = True
-    
 except ImportError:
-    print("   ⚠️  LightGBM not installed - using simple linear regression")
-    
-    # Fallback: Simple linear regression
+    print("   LightGBM is unavailable. Training Ridge instead.")
     from sklearn.linear_model import Ridge
-    
-    X_train = train_data[feature_cols].values
-    y_train = train_data['RUL'].values
-    X_test = test_data[feature_cols].values
-    y_test = test_data['RUL'].values
-    
+
     model = Ridge(alpha=1.0)
     model.fit(X_train, y_train)
-    
     y_train_pred = model.predict(X_train)
     y_test_pred = model.predict(X_test)
-    
-    train_rmse = np.sqrt(np.mean((y_train - y_train_pred) ** 2))
-    test_rmse = np.sqrt(np.mean((y_test - y_test_pred) ** 2))
-    
-    print(f"   ✅ Fallback model trained")
-    print(f"   Test RMSE: {test_rmse:.2f} cycles")
-    
-    model_trained = True
+
+train_rmse = np.sqrt(np.mean((y_train - y_train_pred) ** 2))
+test_rmse = np.sqrt(np.mean((y_test - y_test_pred) ** 2))
+test_mae = np.mean(np.abs(y_test - y_test_pred))
+print(f"   {type(model).__name__} trained. Test RMSE: {test_rmse:.2f} cycles")
+model_path = output_dir / "03_trained_model.pkl"
+with model_path.open("wb") as model_file:
+    pickle.dump(model, model_file)
 
 print()
 
@@ -277,14 +261,14 @@ print("-" * 80)
 
 # Create predictions dataframe
 predictions_df = test_data[['unit_id', 'cycle', 'RUL']].copy()
-predictions_df['RUL_predicted'] = y_test_pred
+predictions_df['RUL_predicted'] = np.maximum(y_test_pred, 0)
 
 # Simple uncertainty (prediction interval)
 # Using residuals from training set
 train_errors = y_train - y_train_pred
 error_std = np.std(train_errors)
 
-# 90% prediction interval (1.645 std for 90%)
+# Approximate interval based on training residuals; evaluate actual coverage below.
 predictions_df['RUL_lower'] = predictions_df['RUL_predicted'] - 1.645 * error_std
 predictions_df['RUL_upper'] = predictions_df['RUL_predicted'] + 1.645 * error_std
 
@@ -337,13 +321,12 @@ print(f"   Planned maintenance cost: ${total_planned:,}")
 print(f"   Unplanned (failure) cost: ${total_unplanned:,}")
 print(f"   Cost avoidance per prevented failure: ${cost_avoidance:,}")
 
-# Estimate failures prevented
-# Assume we act when RUL < 30 cycles
-failures_prevented = np.sum(predictions_df['RUL_predicted'] < 30)
-total_savings = failures_prevented * cost_avoidance
+# Illustrative scenario with at most one intervention per engine.
+eligible_engines = predictions_df.loc[predictions_df["RUL_predicted"] < 30, "unit_id"].nunique()
+total_savings = eligible_engines * cost_avoidance
 
-print(f"\n   Failures that would be prevented: {failures_prevented}")
-print(f"   ✅ Total cost savings: ${total_savings:,}")
+print(f"\n   Engines with a forecast below 30 cycles: {eligible_engines}")
+print(f"   Illustrative savings if each intervention prevents one failure: ${total_savings:,}")
 
 # ROI calculation
 monitoring_cost_per_unit = 500
@@ -360,8 +343,8 @@ cost_analysis = {
     'planned_maintenance_cost': float(total_planned),
     'unplanned_failure_cost': float(total_unplanned),
     'cost_avoidance_per_failure': float(cost_avoidance),
-    'failures_prevented': int(failures_prevented),
-    'total_savings': float(total_savings),
+    'eligible_engines': int(eligible_engines),
+    'illustrative_savings': float(total_savings),
     'investment': float(investment),
     'roi_percent': float(roi_percent)
 }
@@ -378,76 +361,87 @@ print()
 print("🏥 STEP 7: Health State Assessment...")
 print("-" * 80)
 
-def assess_health_state(rul):
-    """Simple FSM health state."""
-    if rul > 100:
-        return 'S0_NORMAL'
-    elif rul > 50:
-        return 'S1_ALERT'
-    elif rul > 30:
-        return 'S2_WARNING'
-    elif rul > 15:
-        return 'S3_CRITICAL'
-    else:
-        return 'S4_URGENT'
+agent = FSMTriageAgent()
+detector = HealthyBaselineDetector()
+detector.fit(pl.DataFrame(train_data[["cycle", *feature_cols]].to_dict("list")), feature_cols)
+predictions_df["anomaly_score"] = detector.predict(
+    pl.DataFrame(test_data[feature_cols].to_dict("list")), feature_cols
+)
 
-predictions_df['health_state'] = predictions_df['RUL_predicted'].apply(assess_health_state)
-
-state_counts = predictions_df['health_state'].value_counts()
-print(f"   Health state distribution:")
-for state, count in state_counts.items():
-    print(f"      {state}: {count} samples ({count/len(predictions_df)*100:.1f}%)")
-
-# Critical units (need immediate attention)
-critical_units = predictions_df[
-    predictions_df['health_state'].isin(['S3_CRITICAL', 'S4_URGENT'])
-]['unit_id'].unique()
-
-if len(critical_units) > 0:
-    print(f"\n   🚨 Units requiring immediate attention: {list(critical_units)}")
-else:
-    print(f"\n   ✅ No units in critical state")
-
-print()
-
-# ============================================================================
-# STEP 8: Work Orders
-# ============================================================================
-print("📋 STEP 8: Generating Work Orders...")
-print("-" * 80)
-
+raw = full_data.sort_values(["unit_id", "cycle"]).copy()
+sensor_cols = raw.columns.difference(["unit_id", "cycle", "RUL"])
+raw["missing_fraction"] = raw[sensor_cols].isna().mean(axis=1)
+raw["missing_fraction"] = raw.groupby("unit_id")["missing_fraction"].transform(
+    lambda values: values.rolling(10, min_periods=1).mean()
+)
+replay = predictions_df.merge(raw[["unit_id", "cycle", "missing_fraction"]],
+                              on=["unit_id", "cycle"], validate="one_to_one")
+replay = replay.sort_values(["unit_id", "cycle"])
+replay_rows = []
 work_orders = []
+open_orders = set()
+review_items = []
+critical_units = set()
+run_timestamp = datetime.now().isoformat()
+maintenance = {
+    FSMState.S2_PREVENTIVE: ("HIGH", "Plan preventive maintenance within 15 cycles"),
+    FSMState.S3_CRITICAL: ("CRITICAL", "Request immediate maintenance assessment"),
+}
 
-# Generate work order for each critical unit
-for unit_id in test_units:
-    unit_pred = predictions_df[predictions_df['unit_id'] == unit_id].iloc[-1]
-    
-    if unit_pred['RUL_predicted'] < 50:  # Need maintenance
-        priority = 'CRITICAL' if unit_pred['RUL_predicted'] < 15 else 'HIGH'
-        
-        wo = {
-            'work_order_id': f"WO-{datetime.now().strftime('%Y%m%d')}-{unit_id:03d}",
-            'asset_id': f"TF-{unit_id:03d}",
-            'timestamp': datetime.now().isoformat(),
-            'predicted_rul': float(unit_pred['RUL_predicted']),
-            'confidence_interval': [float(unit_pred['RUL_lower']), float(unit_pred['RUL_upper'])],
-            'health_state': unit_pred['health_state'],
-            'priority': priority,
-            'recommended_action': f"Schedule maintenance within {int(unit_pred['RUL_predicted'])} cycles",
-            'estimated_cost': float(total_planned)
-        }
-        
-        work_orders.append(wo)
-        print(f"   ✅ Work Order: {wo['work_order_id']} - Unit {unit_id}, Priority: {priority}")
+for unit_id, rows in replay.groupby("unit_id", sort=False):
+    recent = []
+    for row in rows.itertuples(index=False):
+        recent.append((row.cycle, row.RUL_predicted))
+        recent = recent[-10:]
+        velocity = float(np.polyfit(*zip(*recent), 1)[0]) if len(recent) > 1 else 0.0
+        width = float(row.RUL_upper - row.RUL_lower)
+        previous, current = agent.evaluate_cycle(
+            "SIM", int(unit_id), int(row.cycle), float(row.RUL_lower),
+            float(row.anomaly_score), width, velocity, float(row.missing_fraction),
+        )
+        reason = agent.decision_reason[("SIM", int(unit_id))]
+        asset_id = f"TF-{unit_id:03d}"
+        event_id = ""
+        action = "Log the forecast" if current == FSMState.S0_HEALTHY else "Increase monitoring"
+        if current in maintenance:
+            priority, action = maintenance[current]
+            if current == FSMState.S3_CRITICAL:
+                critical_units.add(unit_id)
+            order_key = (unit_id, current)
+            if current.value > previous.value and order_key not in open_orders:
+                open_orders.add(order_key)
+                event_id = f"WO-{asset_id}-{current.value}-{row.cycle:05d}"
+                work_orders.append({
+                    "work_order_id": event_id, "asset_id": asset_id, "cycle": int(row.cycle),
+                    "timestamp": run_timestamp, "predicted_rul": float(row.RUL_predicted),
+                    "prediction_interval": [float(row.RUL_lower), float(row.RUL_upper)],
+                    "health_state": current.value, "priority": priority,
+                    "recommended_action": action, "estimated_cost": float(total_planned),
+                })
+        elif current == FSMState.S4_EXCEPTION:
+            action = "Hold dispatch for human review"
+            if current != previous:
+                event_id = f"REVIEW-{asset_id}-{row.cycle:05d}"
+                review_items.append({
+                    "review_id": event_id, "asset_id": asset_id, "cycle": int(row.cycle),
+                    "reason": reason, "recommended_action": action,
+                })
+        replay_rows.append({
+            "unit_id": int(unit_id), "cycle": int(row.cycle),
+            "state_from": previous.value, "state_to": current.value,
+            "anomaly_score": float(row.anomaly_score), "interval_width": width,
+            "velocity": velocity, "missing_fraction": float(row.missing_fraction),
+            "reason": reason, "action": action, "event_id": event_id,
+        })
 
-if len(work_orders) == 0:
-    print("   ℹ️  No work orders required - all units healthy")
-
-# Save work orders
+replay_path = output_dir / "07_triage_replay.csv"
+pd.DataFrame(replay_rows).to_csv(replay_path, index=False)
 wo_path = output_dir / "06_work_orders.json"
-with open(wo_path, 'w') as f:
-    json.dump(work_orders, f, indent=2)
-print(f"\n   📄 Work orders saved: {wo_path}")
+wo_path.write_text(json.dumps(work_orders, indent=2), encoding="utf-8")
+review_path = output_dir / "08_review_queue.json"
+review_path.write_text(json.dumps(review_items, indent=2), encoding="utf-8")
+print(f"   Saved {len(replay_rows)} decisions, {len(work_orders)} work orders, "
+      f"and {len(review_items)} review items.")
 print()
 
 # ============================================================================
@@ -469,21 +463,24 @@ summary = {
         'test_rmse': float(test_rmse),
         'test_mae': float(test_mae),
         'prediction_coverage': float(coverage),
-        'model_type': 'LightGBM' if 'lgb' in str(type(model)) else 'Ridge'
+        'model_type': type(model).__name__
     },
     'business_impact': cost_analysis,
     'health_assessment': {
         'units_monitored': len(test_units),
         'critical_units': len(critical_units),
-        'work_orders_generated': len(work_orders)
+        'work_orders_generated': len(work_orders),
+        'review_items_generated': len(review_items)
     },
     'output_files': {
-        'raw_data': str(raw_data_path),
-        'engineered_features': str(engineered_path),
-        'trained_model': str(model_path) if model_trained else None,
-        'predictions': str(pred_path),
-        'cost_analysis': str(cost_path),
-        'work_orders': str(wo_path)
+        'raw_data': (Path(output_dir.name) / raw_data_path.name).as_posix(),
+        'engineered_features': (Path(output_dir.name) / engineered_path.name).as_posix(),
+        'trained_model': (Path(output_dir.name) / model_path.name).as_posix(),
+        'predictions': (Path(output_dir.name) / pred_path.name).as_posix(),
+        'cost_analysis': (Path(output_dir.name) / cost_path.name).as_posix(),
+        'work_orders': (Path(output_dir.name) / wo_path.name).as_posix(),
+        'triage_replay': (Path(output_dir.name) / replay_path.name).as_posix(),
+        'review_queue': (Path(output_dir.name) / review_path.name).as_posix()
     }
 }
 
