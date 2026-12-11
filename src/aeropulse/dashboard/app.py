@@ -132,7 +132,9 @@ b.metric("Lowest forecast", f"{latest['RUL_predicted'].min():.1f} cycles")
 c.metric("Generated work orders", len(orders))
 d.metric("Model", performance.get("model_type", "—"))
 
-fleet, maintenance, metrics = st.tabs(["Engine forecasts", "Maintenance queue", "Model performance"])
+fleet, maintenance, metrics, nasa = st.tabs([
+    "Engine forecasts", "Maintenance queue", "Demo performance", "NASA benchmark",
+])
 
 with fleet:
     main, detail = st.columns([2.3, 1], gap="large")
@@ -267,6 +269,34 @@ with metrics:
         st.caption("Coverage is the share of evaluated readings where the simulated remaining life fell inside the model's interval.")
     else:
         st.info("No evaluation summary is available.")
+
+with nasa:
+    st.subheader("NASA C-MAPSS FD001 benchmark")
+    report_path = OUTPUTS.parent / "reports" / "fd001.json"
+    if report_path.is_file():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            benchmark_rows = []
+            for name, result in report["models"].items():
+                benchmark_rows.append({
+                    "Model": name,
+                    "RMSE (cycles)": f"{result['rmse']:.2f}",
+                    "MAE (cycles)": f"{result['mae']:.2f}",
+                    "NASA score": f"{result['nasa_score']:.2f}",
+                    "Observed coverage": f"{result['coverage']:.1%}",
+                })
+            st.dataframe(pd.DataFrame(benchmark_rows), hide_index=True, use_container_width=True)
+            st.caption(
+                f"{report['test_engines']} official test engines, one forecast per engine. "
+                f"Poster targets: RMSE ≤ {report['targets']['rmse']} cycles and "
+                f"NASA score ≤ {report['targets']['nasa_score']}. "
+                f"Nominal interval coverage: {report['nominal_coverage']:.0%}."
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            st.warning("The FD001 report could not be read. Rerun the benchmark to regenerate it.")
+    else:
+        st.info("Run the FD001 benchmark to see measured results here.")
+        st.code(r"uv run --python 3.11 --script .\benchmark_fd001.py", language="powershell")
 
 if summary.get("execution_timestamp"):
     st.caption(f"Demo run · {summary['execution_timestamp'].replace('T', ' ', 1)[:19]}")
