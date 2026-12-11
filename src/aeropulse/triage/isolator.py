@@ -5,6 +5,7 @@ import shap
 import structlog
 from typing import Dict, List, Tuple
 
+from aeropulse.fault_evidence import SENSOR_GROUPS
 from aeropulse.schemas import FaultMode
 
 logger = structlog.get_logger()
@@ -16,10 +17,7 @@ class FaultIsolator:
     def __init__(self):
         """Initialize fault isolator."""
         # Sensor groups for fault modes
-        self.sensor_groups = {
-            "HPC": ["s3", "s7", "s11", "s12"],  # T30, P30, Ps30, phi
-            "FAN": ["s8", "s13", "s15"],  # Nf, NRf, BPR
-        }
+        self.sensor_groups = {group: list(sensors) for group, sensors in SENSOR_GROUPS.items()}
 
     def isolate_fault(
         self,
