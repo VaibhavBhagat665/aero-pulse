@@ -93,10 +93,12 @@ class HealthyBaselineDetector:
         mahal_scores = self._compute_mahalanobis(X_healthy)
         iforest_scores = -self.iforest.score_samples(X_healthy)  # Negative anomaly score
 
-        # Combine scores (simple average after normalization)
-        mahal_norm = (mahal_scores - mahal_scores.min()) / (mahal_scores.max() - mahal_scores.min() + 1e-6)
-        iforest_norm = (iforest_scores - iforest_scores.min()) / (iforest_scores.max() - iforest_scores.min() + 1e-6)
-        combined = (mahal_norm + iforest_norm) / 2
+        # Learn score scales from healthy training rows only.
+        self.mahal_min = mahal_scores.min()
+        self.mahal_scale = max(float(np.ptp(mahal_scores)), 1e-6)
+        self.iforest_min = iforest_scores.min()
+        self.iforest_scale = max(float(np.ptp(iforest_scores)), 1e-6)
+        combined = self._combine_scores(mahal_scores, iforest_scores)
 
         # Store healthy ECDF for calibration
         self.healthy_ecdf_scores = np.sort(combined)
@@ -148,15 +150,18 @@ class HealthyBaselineDetector:
         if percentile <= 0.50:
             # Map [0, 0.50] → [0, 0.2]
             calibrated = 0.4 * percentile
-        elif percentile <= 0.99:
-            # Map [0.50, 0.99] → [0.2, 0.75]
-            calibrated = 0.2 + ((percentile - 0.50) / 0.49) * 0.55
+        elif raw_score <= self.healthy_ecdf_scores[-1]:
+            calibrated = 0.2 + ((min(percentile, 0.99) - 0.50) / 0.49) * 0.55
         else:
-            # Map [0.99, 1.0+] → [0.75, 1.0] with saturation
-            excess = percentile - 0.99
-            calibrated = 0.75 + 0.25 * (1 - np.exp(-10 * excess))
+            excess = raw_score - self.healthy_ecdf_scores[-1]
+            calibrated = 0.75 + 0.25 * (1 - np.exp(-excess))
 
         return np.clip(calibrated, 0.0, 1.0)
+
+    def _combine_scores(self, mahal_scores: np.ndarray, iforest_scores: np.ndarray) -> np.ndarray:
+        mahal_normalized = (mahal_scores - self.mahal_min) / self.mahal_scale
+        iforest_normalized = (iforest_scores - self.iforest_min) / self.iforest_scale
+        return (mahal_normalized + iforest_normalized) / 2
 
     def predict(self, df: pl.DataFrame, feature_cols: list[str]) -> np.ndarray:
         """Predict anomaly scores (calibrated to [0, 1]).
@@ -177,10 +182,7 @@ class HealthyBaselineDetector:
         mahal_scores = self._compute_mahalanobis(X)
         iforest_scores = -self.iforest.score_samples(X)
 
-        # Normalize
-        mahal_norm = (mahal_scores - mahal_scores.min()) / (mahal_scores.max() - mahal_scores.min() + 1e-6)
-        iforest_norm = (iforest_scores - iforest_scores.min()) / (iforest_scores.max() - iforest_scores.min() + 1e-6)
-        combined = (mahal_norm + iforest_norm) / 2
+        combined = self._combine_scores(mahal_scores, iforest_scores)
 
         # Calibrate each score
         calibrated = np.array([self._calibrate_score(score) for score in combined])

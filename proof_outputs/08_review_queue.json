@@ -1,0 +1,9 @@
+[
+  {
+    "review_id": "REVIEW-TF-010-00122",
+    "asset_id": "TF-010",
+    "cycle": 122,
+    "reason": "Sensor missingness exceeded the immediate exception threshold.",
+    "recommended_action": "Hold dispatch for human review"
+  }
+]

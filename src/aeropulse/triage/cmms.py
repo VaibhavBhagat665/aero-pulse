@@ -277,7 +277,7 @@ class MockCMSAdapter(CMMSAdapter):
             json.dump(data, f, indent=2, default=str)
 
 
-class SAPPMAdapter(CMSAdapter):
+class SAPPMAdapter(CMMSAdapter):
     """
     Adapter for SAP Plant Maintenance (PM).
     
@@ -325,7 +325,7 @@ class CMSCommunicationError(Exception):
     pass
 
 
-def create_cmms_adapter(adapter_type: str, config: Dict = None) -> CMSAdapter:
+def create_cmms_adapter(adapter_type: str, config: Dict = None) -> CMMSAdapter:
     """
     Factory function for CMMS adapters.
     
@@ -334,7 +334,7 @@ def create_cmms_adapter(adapter_type: str, config: Dict = None) -> CMSAdapter:
         config: Adapter-specific configuration
         
     Returns:
-        Configured CMSAdapter instance
+        Configured CMMSAdapter instance
     """
     config = config or {}
     
@@ -357,7 +357,7 @@ def create_cmms_adapter(adapter_type: str, config: Dict = None) -> CMSAdapter:
                         f"Choose from: rest, mock, sap")
 
 
-def enrich_work_order_with_cmms(work_order: Dict, cmms: CMSAdapter) -> Dict:
+def enrich_work_order_with_cmms(work_order: Dict, cmms: CMMSAdapter) -> Dict:
     """
     Enrich work order with CMMS data.
     

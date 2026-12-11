@@ -1,5 +1,5 @@
 {
-  "execution_timestamp": "2026-12-10T16:14:29.901372",
+  "execution_timestamp": "2026-12-11T22:10:09.307232",
   "data_summary": {
     "total_samples": 1460,
     "total_units": 10,
@@ -8,31 +8,34 @@
     "features_engineered": 41
   },
   "model_performance": {
-    "test_rmse": 9.649275321993155,
-    "test_mae": 6.916030939494693,
+    "test_rmse": 9.653241759641904,
+    "test_mae": 6.928331724506375,
     "prediction_coverage": 0.6581395348837209,
-    "model_type": "Ridge"
+    "model_type": "LGBMRegressor"
   },
   "business_impact": {
     "planned_maintenance_cost": 24000.0,
     "unplanned_failure_cost": 67500.0,
     "cost_avoidance_per_failure": 43500.0,
-    "failures_prevented": 91,
-    "total_savings": 3958500.0,
+    "eligible_engines": 3,
+    "illustrative_savings": 130500.0,
     "investment": 1500.0,
-    "roi_percent": 263800.0
+    "roi_percent": 8600.0
   },
   "health_assessment": {
     "units_monitored": 3,
     "critical_units": 3,
-    "work_orders_generated": 3
+    "work_orders_generated": 6,
+    "review_items_generated": 1
   },
   "output_files": {
-    "raw_data": "proof_outputs\\01_raw_data.csv",
-    "engineered_features": "proof_outputs\\02_engineered_features.csv",
-    "trained_model": "proof_outputs\\03_trained_model.pkl",
-    "predictions": "proof_outputs\\04_predictions.csv",
-    "cost_analysis": "proof_outputs\\05_cost_analysis.json",
-    "work_orders": "proof_outputs\\06_work_orders.json"
+    "raw_data": "proof_outputs/01_raw_data.csv",
+    "engineered_features": "proof_outputs/02_engineered_features.csv",
+    "trained_model": "proof_outputs/03_trained_model.pkl",
+    "predictions": "proof_outputs/04_predictions.csv",
+    "cost_analysis": "proof_outputs/05_cost_analysis.json",
+    "work_orders": "proof_outputs/06_work_orders.json",
+    "triage_replay": "proof_outputs/07_triage_replay.csv",
+    "review_queue": "proof_outputs/08_review_queue.json"
   }
 }
