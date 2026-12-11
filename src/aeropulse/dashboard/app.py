@@ -283,6 +283,7 @@ with nasa:
                     "RMSE (cycles)": f"{result['rmse']:.2f}",
                     "MAE (cycles)": f"{result['mae']:.2f}",
                     "NASA score": f"{result['nasa_score']:.2f}",
+                    "Late forecasts": f"{result['late_rate']:.1%}" if "late_rate" in result else "—",
                     "Observed coverage": f"{result['coverage']:.1%}",
                     "Mean interval width (cycles)": f"{result['mean_interval_width']:.2f}",
                 })
@@ -291,7 +292,8 @@ with nasa:
                 f"{report['test_engines']} official test engines, one forecast per engine. "
                 f"Poster targets: RMSE ≤ {report['targets']['rmse']} cycles and "
                 f"NASA score ≤ {report['targets']['nasa_score']}. "
-                f"Nominal interval coverage: {report['nominal_coverage']:.0%}."
+                f"Nominal interval coverage: {report['nominal_coverage']:.0%}. "
+                "A forecast is late when it overestimates the known remaining life."
             )
         except (OSError, ValueError, KeyError, TypeError):
             st.warning("The FD001 report could not be read. Rerun the benchmark to regenerate it.")

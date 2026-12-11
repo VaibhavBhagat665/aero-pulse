@@ -102,16 +102,19 @@ dashboard's **NASA benchmark** tab compares the measured scores with the poster
 targets. This benchmark evaluates individual models. The hybrid ensemble and
 other C-MAPSS subsets require separate evaluation.
 
-| Model | RMSE (cycles) | MAE (cycles) | NASA score | Observed coverage | Mean interval width (cycles) |
-|---|---:|---:|---:|---:|---:|
-| Age baseline | 37.78 | 28.32 | 25,970.41 | 92% | 108.22 |
-| Ridge | 22.03 | 17.11 | 1,560.78 | 93% | 83.45 |
-| LightGBM | 20.24 | 14.51 | 1,315.36 | 96% | 87.71 |
+| Model | RMSE (cycles) | MAE (cycles) | NASA score | Late forecasts | Observed coverage | Mean interval width (cycles) |
+|---|---:|---:|---:|---:|---:|---:|
+| Age baseline | 37.78 | 28.32 | 25,970.41 | 47% | 92% | 108.22 |
+| Ridge | 22.03 | 17.11 | 1,560.78 | 57% | 93% | 83.45 |
+| LightGBM | 20.24 | 14.51 | 1,315.36 | 55% | 96% | 87.71 |
+| LightGBM (PHM) | 19.69 | 14.40 | 884.84 | 53% | 97% | 83.90 |
 
-LightGBM had the lowest error and NASA score in the
-[hosted run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48830670920).
-It missed the poster's targets of RMSE ≤ 13 cycles and NASA score ≤ 300.
-Its 96% coverage came with intervals averaging 87.71 cycles wide.
+The PHM variant uses an asymmetric training loss and gives more weight to
+cycles near failure. In the
+[hosted run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48834181793),
+it reduced NASA score from 1,315.36 to 884.84. A forecast is late when it
+overestimates remaining engine life. The best model still missed the poster
+targets of RMSE ≤ 13 cycles and NASA score ≤ 300.
 
 ### Prerequisites
 
