@@ -1,0 +1,234 @@
+:root {
+    color-scheme: light;
+    --ap-ink: #112337;
+    --ap-muted: #4f6277;
+    --ap-blue: #1259cd;
+    --ap-line: #dbe5f0;
+    --ap-surface: #f2f6fc;
+}
+
+.stApp {
+    background: #fff;
+    color: var(--ap-ink);
+    overflow-x: clip;
+}
+
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stMain"] {
+    container-type: inline-size;
+    overflow-x: clip;
+}
+.block-container { max-width: 1400px; padding: 2.8rem clamp(1rem, 4vw, 3.5rem) 4rem; }
+
+.st-key-ap-masthead {
+    width: 100cqw;
+    margin-inline: calc(50% - 50cqw);
+    box-sizing: border-box;
+    padding: .8rem clamp(1rem, 2.4vw, 2.1rem);
+    background: #f4f7fc;
+}
+
+.st-key-ap-masthead [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+    align-items: center;
+    gap: .7rem 1rem;
+}
+
+.st-key-ap-masthead [data-testid="stColumn"] {
+    width: auto !important;
+    min-width: 0;
+}
+
+.st-key-masthead-brand { justify-self: start; }
+.st-key-dashboard-view { justify-self: center; max-width: 100%; }
+.st-key-masthead-action { justify-self: end; }
+
+.stApp .st-key-masthead-brand button {
+    border-color: transparent;
+    background: transparent;
+    color: #163b7b;
+    white-space: nowrap;
+}
+
+.stApp .st-key-masthead-brand button p {
+    font-size: 1.05rem;
+    font-weight: 820;
+    letter-spacing: .055em;
+}
+
+.stApp .st-key-masthead-action button {
+    border-color: var(--ap-blue);
+    background: var(--ap-blue);
+    color: #fff;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.stApp .st-key-masthead-action button:hover:not(:disabled) {
+    background: #0b459f;
+    color: #fff;
+}
+
+.st-key-dashboard-view [data-testid="stButtonGroup"] {
+    max-width: 100%;
+    width: max-content;
+    margin-inline: auto;
+    padding: .22rem;
+    background: #fff;
+    border: 1px solid #d6e2f3;
+    border-radius: .4rem;
+}
+
+.st-key-dashboard-view [data-testid="stButtonGroup"] [role="group"] { flex-wrap: wrap; }
+
+.stApp .st-key-dashboard-view button {
+    padding: .45rem .65rem;
+    border: 0;
+    border-radius: .28rem;
+    background: transparent;
+    color: #163b7b;
+    white-space: nowrap;
+}
+
+.stApp .st-key-dashboard-view button:hover { background: #f0f5fd; color: #0c3e9a; }
+
+.stApp .st-key-dashboard-view button:is([aria-pressed="true"], [aria-checked="true"], [data-testid$="segmented_controlActive"]) {
+    background: #e4edfa;
+    color: #102e6c;
+    font-weight: 650;
+}
+
+.stApp .st-key-ap-masthead button:focus-visible { outline: 2px solid var(--ap-blue); outline-offset: 2px; }
+
+@media (max-width: 960px) {
+    .st-key-ap-masthead [data-testid="stHorizontalBlock"] { grid-template-columns: 1fr 1fr; }
+    .st-key-ap-masthead [data-testid="stColumn"]:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+    .st-key-ap-masthead [data-testid="stColumn"]:nth-child(3) { grid-column: 2; grid-row: 1; }
+}
+
+@media (max-width: 440px) {
+    .st-key-dashboard-view [data-testid="stButtonGroup"] { width: 100%; }
+    .stApp .st-key-dashboard-view button { padding: .38rem .48rem; }
+    .stApp .st-key-dashboard-view button p { font-size: .81rem; }
+}
+
+[data-testid="stRadio"] [role="radiogroup"] {
+    flex-wrap: wrap;
+    gap: .4rem 1.1rem;
+}
+
+.ap-hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    left: 50%;
+    transform: translateX(-50%);
+    box-sizing: border-box;
+    width: min(100cqw, 100vw);
+    height: min(clamp(26rem, 55vw, 46rem), 78svh);
+    overflow: hidden;
+    background: #0b1a31;
+    color: #fff;
+}
+
+.ap-engine,
+.ap-hero::after {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.ap-engine {
+    z-index: -2;
+    object-fit: cover;
+    object-position: 62% center;
+}
+
+.ap-hero::after {
+    content: "";
+    z-index: -1;
+    background: linear-gradient(90deg, #071426 0%, #071426e8 24%, #0a1b34a8 46%, #0a1b3412 77%);
+}
+
+.ap-hero-copy {
+    box-sizing: border-box;
+    width: min(100%, 1400px);
+    margin-inline: auto;
+    padding: clamp(1.7rem, 5.1vw, 4.75rem);
+}
+
+.ap-hero h1 {
+    max-width: 11ch;
+    padding: 0;
+    margin: 0 0 1.12rem;
+    color: #fff;
+    font: 780 clamp(1.9rem, min(6.2vw, 9svh), 6rem) / .94 "Segoe UI", Arial, sans-serif;
+    letter-spacing: -.066em;
+}
+
+.ap-hero p {
+    color: #eef5ff;
+    max-width: 28rem;
+    margin: 0 0 1.45rem;
+    font-size: clamp(.97rem, 1.6vw, 1.12rem);
+    line-height: 1.6;
+}
+
+.stApp a.ap-hero-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .65rem 1rem;
+    border-radius: .4rem;
+    background: var(--ap-blue);
+    color: #fff;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.stApp a.ap-hero-link:hover { background: #0b459f; color: #fff; }
+.stApp a.ap-hero-link:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+[data-testid="stMetric"] {
+    background: var(--ap-surface);
+    border: 1px solid var(--ap-line);
+    border-radius: .65rem;
+    padding: .9rem 1rem;
+}
+
+[data-testid="stMetricLabel"] p,
+.stApp [data-testid="stCaptionContainer"],
+.stApp [data-testid="stWidgetLabel"] p { color: var(--ap-muted); }
+[data-testid="stMetricValue"] { color: var(--ap-ink); font-weight: 700; }
+.stApp h2, .stApp h3 { color: var(--ap-ink); font-weight: 720; letter-spacing: -.025em; }
+.stApp [data-baseweb="select"] > div { background: #fff; color: var(--ap-ink); border-color: var(--ap-line); }
+
+.stApp [data-testid="stButton"] button {
+    background: var(--ap-surface);
+    color: #164886;
+    border-color: #c7d9ee;
+    border-radius: .45rem;
+}
+
+.stApp [data-testid="stButton"] button:hover:not(:disabled) {
+    background: #e3efff;
+    color: #0e3971;
+    border-color: var(--ap-blue);
+}
+
+.stApp [data-testid="stButton"] button:focus-visible { outline: 2px solid var(--ap-blue); outline-offset: 2px; }
+.stApp [data-testid="stButton"] button:disabled { background: #f2f5fa; color: #627185; opacity: 1; }
+.stApp [data-testid="stButton"] button p { color: inherit; }
+
+@media (max-width: 700px) {
+    .ap-hero::after { background: linear-gradient(0deg, #071426 0%, #071426e3 28%, #07142623 86%); }
+    .ap-engine { object-position: 72% center; }
+}
+
+@media (max-height: 520px) {
+    .ap-hero-copy { padding: .9rem 1.25rem; }
+    .ap-hero h1 { margin-bottom: .45rem; }
+    .ap-hero p { margin-bottom: .65rem; line-height: 1.35; }
+}
