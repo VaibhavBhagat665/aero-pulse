@@ -63,7 +63,7 @@ uv run --no-project --python 3.11 --with numpy --with pandas --with scipy --with
 Then start the dashboard:
 
 ```powershell
-uv run --no-project --python 3.11 --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
+uv run --no-project --python 3.11 --with "numpy<2" --with "pyarrow<26" --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
 ```
 
 Open [localhost:8501](http://localhost:8501) and choose an engine. Press
