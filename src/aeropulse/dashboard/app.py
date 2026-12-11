@@ -3,6 +3,7 @@
 import base64
 import json
 from pathlib import Path
+import sys
 from time import monotonic
 
 import pandas as pd
@@ -11,6 +12,11 @@ import streamlit as st
 
 
 OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
+SOURCE_DIR = str(Path(__file__).resolve().parents[2])
+if SOURCE_DIR not in sys.path:
+    sys.path.insert(0, SOURCE_DIR)
+from aeropulse.mlops.drift import PSI_ALERT_FLOOR, replay_sensor_drift
+
 HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
 DEMO_COMMAND = (
     "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
@@ -21,6 +27,7 @@ FORECAST = "#345846"
 MUTED = "#615d51"
 GRID = "#ded7c8"
 PLAYBACK_INTERVAL = 0.5
+DRIFT_SENSOR_THRESHOLD = 3
 
 st.set_page_config(page_title="AERO-PULSE | Fleet Operations", layout="wide")
 st.markdown(
@@ -123,6 +130,7 @@ latest = predictions.groupby("unit_id", as_index=False).tail(1)
 performance = summary.get("model_performance", {})
 orders_by_asset = {order["asset_id"]: order for order in orders}
 engine_options = latest["unit_id"].tolist()
+reference_units = set(telemetry["unit_id"].unique()) - set(engine_options) if telemetry is not None else set()
 default_unit = min(
     engine_options,
     key=lambda unit: orders_by_asset.get(engine_label(unit), {}).get(
@@ -151,6 +159,30 @@ fleet, maintenance, metrics, nasa = st.tabs([
 
 def stop_playback():
     st.session_state["replay_playing"] = False
+
+
+def show_sensor_drift(unit, cycle):
+    if telemetry is None:
+        return
+    drift = replay_sensor_drift(telemetry, reference_units, unit, int(cycle))
+    if drift.empty:
+        st.caption("Sensor drift is available once at least 20 age-matched readings can be compared.")
+        return
+    flagged = int(drift["Flagged"].sum())
+    status = "Drift alert" if flagged >= DRIFT_SENSOR_THRESHOLD else "No drift alert"
+    with st.expander(f"Sensor drift · {status} · {flagged} of {len(drift)} sensors flagged"):
+        st.caption(
+            "Compares the last 30 operating cycles with the same ages on the demo's reference engines. "
+            f"A sensor is flagged when PSI reaches {PSI_ALERT_FLOOR:.2f} and exceeds "
+            "the observed variation among reference engines. Three flagged sensors raise an alert."
+        )
+        st.dataframe(
+            drift.sort_values(["Flagged", "PSI"], ascending=False).round(
+                {"PSI": 3, "Reference variation": 3}
+            ),
+            hide_index=True,
+            use_container_width=True,
+        )
 
 
 def replay_cycle(unit, engine_replay):
@@ -287,6 +319,8 @@ def show_engine_replay(unit):
             st.caption(f"{order['priority'].title()} priority · {order['work_order_id']}")
         else:
             st.info("No work order in this demo run.")
+
+    show_sensor_drift(unit, current["cycle"])
 
 with fleet:
     unit = st.selectbox(

@@ -78,6 +78,13 @@ To see that path, select **TF-010**, move the slider to cycle **121**, then
 press **Play replay**. The simulated sensor outage triggers human review at
 cycle **122**.
 
+Expand **Sensor drift** below the replay to see which readings have shifted.
+The panel compares up to 30 cycles with the same ages on the reference
+engines. A sensor needs at least 20 matched readings to be scored. To flag a
+sensor, PSI must reach 0.20 and exceed the observed variation among reference
+engines. Three flagged sensors raise a drift alert.
+This is a monitoring signal from simulated data.
+
 ### Benchmark on NASA C-MAPSS
 
 To run the benchmark without local training, use the **NASA C-MAPSS benchmark**
