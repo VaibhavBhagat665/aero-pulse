@@ -14,7 +14,7 @@ def phm_loss_function(
     late_alpha: float = 10,
     clip_range: float = 60,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """PHM asymmetric loss with gradients and hessians.
+    """PHM asymmetric loss with gradients and hessians (optimized).
 
     Loss:
         d = y_pred - y_true
@@ -38,26 +38,36 @@ def phm_loss_function(
 
     Returns:
         Tuple of (gradients, hessians)
+    
+    Optimizations:
+        - Vectorized operations (no loops)
+        - Numerical stability with clipping
+        - In-place operations where possible
     """
-    # Compute residual
+    # Compute residual (vectorized)
     d = y_pred - y_true
 
-    # Clip to avoid numerical instability
+    # Clip to avoid numerical instability (exp overflow/underflow)
     d = np.clip(d, -clip_range, clip_range)
 
-    # Initialize arrays
-    grad = np.zeros_like(d)
-    hess = np.zeros_like(d)
-
-    # Early predictions (d < 0)
+    # Precompute masks (vectorized boolean indexing)
     early_mask = d < 0
-    grad[early_mask] = -np.exp(-d[early_mask] / early_alpha) / early_alpha
-    hess[early_mask] = np.exp(-d[early_mask] / early_alpha) / (early_alpha ** 2)
+    
+    # Compute exponentials once (cache for reuse)
+    exp_early = np.exp(-d[early_mask] / early_alpha)
+    exp_late = np.exp(d[~early_mask] / late_alpha)
 
-    # Late predictions (d >= 0)
-    late_mask = ~early_mask
-    grad[late_mask] = np.exp(d[late_mask] / late_alpha) / late_alpha
-    hess[late_mask] = np.exp(d[late_mask] / late_alpha) / (late_alpha ** 2)
+    # Initialize arrays (pre-allocated)
+    grad = np.empty_like(d)
+    hess = np.empty_like(d)
+
+    # Early predictions (d < 0) - vectorized
+    grad[early_mask] = -exp_early / early_alpha
+    hess[early_mask] = exp_early / (early_alpha ** 2)
+
+    # Late predictions (d >= 0) - vectorized
+    grad[~early_mask] = exp_late / late_alpha
+    hess[~early_mask] = exp_late / (late_alpha ** 2)
 
     return grad, hess
 
