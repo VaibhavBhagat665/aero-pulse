@@ -85,6 +85,11 @@ sensor, PSI must reach 0.20 and exceed the observed variation among reference
 engines. Three flagged sensors raise a drift alert.
 This is a monitoring signal from simulated data.
 
+Use **Download decision report** to save a JSON snapshot for the selected
+engine and cycle. It includes the forecast, triage inputs and reason, sensor
+drift results, and the work orders or reviews recorded through that cycle.
+Pause playback before downloading a snapshot.
+
 ### Benchmark on NASA C-MAPSS
 
 To run the benchmark without local training, use the **NASA C-MAPSS benchmark**

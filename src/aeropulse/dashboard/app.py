@@ -15,6 +15,7 @@ OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
 SOURCE_DIR = str(Path(__file__).resolve().parents[2])
 if SOURCE_DIR not in sys.path:
     sys.path.insert(0, SOURCE_DIR)
+from aeropulse.dashboard.decision_report import build_decision_report
 from aeropulse.mlops.drift import PSI_ALERT_FLOOR, replay_sensor_drift
 from aeropulse.mlops.promotion import promotion_checks
 
@@ -184,6 +185,7 @@ def show_sensor_drift(unit, cycle):
             hide_index=True,
             use_container_width=True,
         )
+    return drift.to_dict(orient="records")
 
 
 def replay_cycle(unit, engine_replay):
@@ -230,6 +232,8 @@ def replay_cycle(unit, engine_replay):
 
 @st.fragment(run_every=PLAYBACK_INTERVAL if st.session_state.get("replay_playing") else None)
 def show_engine_replay(unit):
+    decision = None
+    events_through_cycle = []
     main, detail = st.columns([2.3, 1], gap="large")
     with main:
         series = predictions[predictions["unit_id"] == unit]
@@ -310,6 +314,7 @@ def show_engine_replay(unit):
             events = engine_replay.loc[
                 engine_replay["event_id"] != "", ["cycle", "state_to", "event_id"]
             ]
+            events_through_cycle = events["event_id"].tolist()
             if not events.empty:
                 st.caption("Work orders and review items through this cycle")
                 st.dataframe(events.rename(columns={
@@ -321,7 +326,19 @@ def show_engine_replay(unit):
         else:
             st.info("No work order in this demo run.")
 
-    show_sensor_drift(unit, current["cycle"])
+    drift_rows = show_sensor_drift(unit, current["cycle"])
+    if decision is not None:
+        report = build_decision_report(
+            unit, current, decision, events_through_cycle, orders, reviews, drift_rows,
+            DRIFT_SENSOR_THRESHOLD, summary.get("execution_timestamp"), performance.get("model_type"),
+        )
+        st.download_button(
+            "Download decision report",
+            data=json.dumps(report, indent=2, allow_nan=False),
+            file_name=f"{report['asset_id']}-cycle-{report['cycle']}-decision.json",
+            mime="application/json",
+            disabled=st.session_state.get("replay_playing", False),
+        )
 
 with fleet:
     unit = st.selectbox(
