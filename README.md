@@ -121,6 +121,12 @@ Results and input file hashes are saved to the corresponding JSON file under `re
 dashboard's **NASA benchmark** tab compares the measured scores with the poster
 targets. The hybrid ensemble requires separate evaluation.
 
+The tab also includes an **offline promotion check** against standard LightGBM.
+A challenger must lower the NASA score by more than 3%, avoid increasing the
+share of late forecasts, and match or improve observed interval coverage.
+These checks use the same held-out engines for both models and require separate
+validation before any deployment.
+
 | Model | RMSE (cycles) | MAE (cycles) | NASA score | Late forecasts | Observed coverage | Mean interval width (cycles) |
 |---|---:|---:|---:|---:|---:|---:|
 | Age baseline | 37.78 | 28.32 | 25,970.41 | 47% | 92% | 108.22 |

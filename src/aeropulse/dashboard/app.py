@@ -16,6 +16,7 @@ SOURCE_DIR = str(Path(__file__).resolve().parents[2])
 if SOURCE_DIR not in sys.path:
     sys.path.insert(0, SOURCE_DIR)
 from aeropulse.mlops.drift import PSI_ALERT_FLOOR, replay_sensor_drift
+from aeropulse.mlops.promotion import promotion_checks
 
 HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
 DEMO_COMMAND = (
@@ -362,6 +363,41 @@ with metrics:
     else:
         st.info("No evaluation summary is available.")
 
+def show_promotion_check(models, subset):
+    champion = "LightGBM"
+    challengers = [name for name in models if name.startswith("LightGBM (")]
+    if champion not in models or not challengers:
+        return
+    st.subheader("Offline promotion check")
+    candidate = st.selectbox("Challenger model", challengers, key=f"challenger-{subset}")
+    st.caption(
+        "Standard LightGBM is the comparison champion. Both models were scored on the "
+        "same test engines. A pass here is an offline result; deployment requires separate validation."
+    )
+    try:
+        checks = promotion_checks(models[champion], models[candidate])
+    except ValueError as error:
+        st.info(str(error))
+        return
+
+    rows = []
+    for check in checks:
+        value_format = ",.2f" if check.metric == "NASA score" else ".1%"
+        rows.append({
+            "Metric": check.metric,
+            "Champion": format(check.champion, value_format),
+            "Challenger": format(check.challenger, value_format),
+            "Requirement": check.requirement,
+            "Result": "Pass" if check.passed else "Fail",
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    if all(check.passed for check in checks):
+        st.success(f"{candidate} passes the offline promotion check.")
+    else:
+        failures = ", ".join(check.metric.lower() for check in checks if not check.passed)
+        st.warning(f"Keep {champion}. The challenger missed: {failures}.")
+
+
 with nasa:
     st.subheader("NASA C-MAPSS benchmark")
     subset = st.selectbox("Benchmark subset", ["FD001", "FD002", "FD003", "FD004"])
@@ -390,6 +426,7 @@ with nasa:
             )
             if report.get("operating_regimes", 1) == 6:
                 st.caption("The regime-aware model normalizes sensor readings using six operating conditions learned from fitting engines.")
+            show_promotion_check(report["models"], subset)
         except (OSError, ValueError, KeyError, TypeError):
             st.warning(f"The {subset} report could not be read. Rerun the benchmark to regenerate it.")
     else:
