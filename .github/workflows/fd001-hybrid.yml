@@ -1,0 +1,68 @@
+name: NASA FD001 hybrid benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fd001-hybrid.yml'
+      - 'benchmark_hybrid_fd001.py'
+
+permissions:
+  contents: read
+
+jobs:
+  hybrid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install uv
+        run: python -m pip install uv==0.9.9
+      - name: Fetch and verify FD001
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --max-time 120 \
+            'https://zenodo.org/records/15346912/files/CMAPSSData.zip?download=1' \
+            --output data/raw/CMAPSSData.zip
+          echo '79a22f36e80606c69d0e9e4da5bb2b7a  data/raw/CMAPSSData.zip' | md5sum --check
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root = Path("data/raw")
+          with ZipFile(root / "CMAPSSData.zip") as archive:
+              for name in ("train_FD001.txt", "test_FD001.txt", "RUL_FD001.txt"):
+                  entry, = (entry for entry in archive.namelist() if Path(entry).name == name)
+                  (root / name).write_bytes(archive.read(entry))
+          PY
+      - name: Train and evaluate on the hosted runner
+        run: uv run --python 3.11 --script benchmark_hybrid_fd001.py
+      - name: Summarize held-out results
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = json.loads(Path("reports/fd001-hybrid.json").read_text())
+          lines = [
+              "## FD001 hybrid benchmark",
+              "",
+              "60 fitting, 15 blending, 25 calibration, and 100 official test engines.",
+              "",
+              "| Model | RMSE (cycles) | NASA score | Late forecasts | Coverage |",
+              "|---|---:|---:|---:|---:|",
+          ]
+          for name, row in report["models"].items():
+              lines.append(f"| {name} | {row['rmse']:.2f} | {row['nasa_score']:.2f} | "
+                           f"{row['late_rate']:.1%} | {row['coverage']:.1%} |")
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fd001-hybrid-benchmark
+          path: reports/fd001-hybrid.json
+          if-no-files-found: error
