@@ -78,7 +78,7 @@ you can see the human review path separately from preventive and critical work.
 To run the benchmark without local training, use the **NASA C-MAPSS benchmark**
 workflow in GitHub Actions. It downloads and verifies the archive on the
 GitHub-hosted runners. The run summaries show the scores, and the
-`fd001-benchmark` and `fd002-benchmark` artifacts contain the individual reports.
+`fd001-benchmark` through `fd004-benchmark` artifacts contain the individual reports.
 Copy the JSON files into your local `reports/` directory to view the scores
 in Streamlit.
 
@@ -90,12 +90,12 @@ Prognostics Center of Excellence archive. Extract `train_FD001.txt`,
 uv run --python 3.11 --script .\benchmark_fd001.py
 ```
 
-For FD002, extract the matching `*_FD002.txt` files into the same directory
-and add `--subset FD002` to the command. The FD002 comparison uses 195 fitting
-engines, 65 calibration engines, and 259 official test engines. Its regime-aware
-model fits six operating clusters and estimates sensor scaling using only
-the fitting engines. It uses the same model settings and splits as the global
-PHM baseline.
+For FD002, FD003, or FD004, extract the matching three files into the same
+directory and pass `--subset FD002`, `--subset FD003`, or `--subset FD004`.
+FD002 and FD004 also compare global PHM against a regime-aware version. The
+regime-aware model fits six operating clusters and estimates sensor scaling
+using only the fitting engines. It uses the same model settings and splits as
+the global PHM baseline.
 
 For FD001, the benchmark fits an age-only baseline, Ridge, and LightGBM on 75 training
 engines. It reserves 25 other training engines to calibrate intervals, using one
@@ -105,9 +105,9 @@ uncapped remaining life. Sensor features use only present and past readings.
 The benchmark reports RMSE, MAE, NASA score, and observed coverage. Coverage is
 measured on the test set and can differ from the nominal 90%.
 
-Results and input file hashes are saved to `reports/fd001.json`. The
+Results and input file hashes are saved to the corresponding JSON file under `reports/`. The
 dashboard's **NASA benchmark** tab compares the measured scores with the poster
-targets. The hybrid ensemble and FD003–FD004 require separate evaluation.
+targets. The hybrid ensemble requires separate evaluation.
 
 | Model | RMSE (cycles) | MAE (cycles) | NASA score | Late forecasts | Observed coverage | Mean interval width (cycles) |
 |---|---:|---:|---:|---:|---:|---:|
@@ -203,18 +203,23 @@ Press Ctrl+C or run `make stop` to shutdown.
 
 ## Results
 
-Performance on NASA C-MAPSS test sets:
+The table shows the lowest NASA score measured for each subset, with the RMSE
+and coverage of that same model. Each row uses the official test engines.
 
-| Subset | RMSE | MAE | S_NASA | Coverage | Late Rate | Features |
-|--------|------|-----|--------|----------|-----------|----------|
-| FD001  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
-| FD002  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
-| FD003  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
-| FD004  | TBD  | TBD | TBD    | TBD      | TBD       | 140+     |
+| Subset | Test engines | Model | RMSE (cycles) | NASA score | Observed coverage |
+|---|---:|---|---:|---:|---:|
+| FD001 | 100 | LightGBM (PHM) | 19.69 | 884.84 | 97.0% |
+| FD002 | 259 | LightGBM | 27.91 | 9,349.90 | 86.5% |
+| FD003 | 100 | LightGBM (PHM) | 19.60 | 747.14 | 100.0% |
+| FD004 | 248 | LightGBM | 29.08 | 5,737.07 | 85.5% |
 
-*Note: Results will be populated from `reports/results.json` after training*
+The FD003 PHM intervals averaged 146.55 cycles wide, so 100% observed coverage
+came with considerable uncertainty. On FD004, adding regime normalization to
+PHM lowered NASA score from 9,602.17 to 6,789.36. Standard LightGBM retained
+the lowest NASA score on that subset. No subset met both poster error targets.
 
-See `reports/RESULTS.md` for detailed analysis.
+See [the hosted matrix run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48837949886)
+and the JSON reports in [reports/](reports/) for per-model results.
 
 ## Project Structure
 

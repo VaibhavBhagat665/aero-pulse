@@ -1,0 +1,54 @@
+{
+  "dataset": "NASA C-MAPSS FD003",
+  "fit_engines": 75,
+  "calibration_engines": 25,
+  "operating_regimes": 1,
+  "test_engines": 100,
+  "seed": 42,
+  "training_rul_cap": 125,
+  "nominal_coverage": 0.9,
+  "targets": {
+    "rmse": 13,
+    "nasa_score": 400
+  },
+  "input_sha256": {
+    "train_FD003.txt": "2abbe9968cc5e8eb091980f51b20f62bb4127336d3482cb52071d53bf23329e2",
+    "test_FD003.txt": "299babd63c8d987cef079c4a425429f33b3a34797d803bbe2ad48c29dbd0d790",
+    "RUL_FD003.txt": "df1e0566306b174a2de41c67a3e7a51877889598b78643fc3e5685259091b7cb"
+  },
+  "models": {
+    "Age baseline": {
+      "rmse": 45.546898906511736,
+      "mae": 34.46,
+      "nasa_score": 103428.1172344881,
+      "late_rate": 0.43,
+      "coverage": 1.0,
+      "mean_interval_width": 251.68
+    },
+    "Ridge": {
+      "rmse": 22.10005717313238,
+      "mae": 17.556479238744238,
+      "nasa_score": 1696.606224585762,
+      "late_rate": 0.67,
+      "coverage": 1.0,
+      "mean_interval_width": 166.06205495607756
+    },
+    "LightGBM": {
+      "rmse": 20.400790614148956,
+      "mae": 15.647306736900404,
+      "nasa_score": 930.3357396347329,
+      "late_rate": 0.55,
+      "coverage": 1.0,
+      "mean_interval_width": 149.88284312205417
+    },
+    "LightGBM (PHM)": {
+      "rmse": 19.604162447630888,
+      "mae": 14.793083160504661,
+      "nasa_score": 747.144821358494,
+      "late_rate": 0.58,
+      "coverage": 1.0,
+      "mean_interval_width": 146.54507714068865
+    }
+  },
+  "github_actions_run": "https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48837949886"
+}
