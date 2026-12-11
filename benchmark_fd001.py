@@ -40,6 +40,8 @@ NOMINAL_COVERAGE = 0.90
 BENCHMARKS = {
     Subset.FD001: (100, 100, 1, 13, 300),
     Subset.FD002: (260, 259, 6, 18, 1800),
+    Subset.FD003: (100, 100, 1, 13, 400),
+    Subset.FD004: (249, 248, 6, 21, 3500),
 }
 
 

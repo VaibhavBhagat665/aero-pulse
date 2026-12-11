@@ -25,6 +25,10 @@ jobs:
             slug: fd001
           - subset: FD002
             slug: fd002
+          - subset: FD003
+            slug: fd003
+          - subset: FD004
+            slug: fd004
     env:
       CMAPSS_SUBSET: ${{ matrix.subset }}
       CMAPSS_REPORT: reports/${{ matrix.slug }}.json
