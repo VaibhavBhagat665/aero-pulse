@@ -221,6 +221,18 @@ the lowest NASA score on that subset. No subset met both poster error targets.
 See [the hosted matrix run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48837949886)
 and the JSON reports in [reports/](reports/) for per-model results.
 
+### FD004 sensor evidence
+
+In **NASA benchmark**, select **FD004** and choose an engine under
+**Sensor evidence for inspection**. The saved report explains standard
+LightGBM's final recorded forecast for all 248 test engines in the
+[hosted FD004 run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48845588057).
+It groups the
+model's TreeSHAP contributions by sensor and ranks the top three by
+total magnitude. Two signals from one mapped component support an inspection
+clue. Signals from both mapped groups show mixed evidence. These clues
+describe the model's forecast and have no per-engine fault diagnosis validation.
+
 ## Project Structure
 
 ```

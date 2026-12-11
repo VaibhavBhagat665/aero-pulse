@@ -3,6 +3,7 @@
 import base64
 import json
 from pathlib import Path
+import sys
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -10,6 +11,11 @@ import streamlit as st
 
 
 OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
+SOURCE_DIR = str(Path(__file__).resolve().parents[2])
+if SOURCE_DIR not in sys.path:
+    sys.path.insert(0, SOURCE_DIR)
+from aeropulse.fault_evidence import GROUP_LABELS
+
 HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
 DEMO_COMMAND = (
     "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
@@ -270,6 +276,40 @@ with metrics:
     else:
         st.info("No evaluation summary is available.")
 
+def show_fault_evidence(evidence):
+    engines = {item["unit_id"]: item for item in evidence.get("engines", [])}
+    if not engines:
+        return
+    st.subheader("Sensor evidence for inspection")
+    selected = st.selectbox(
+        "FD004 test engine", sorted(engines), format_func=lambda unit: f"FD004 engine {unit:03d}",
+    )
+    engine = engines[selected]
+    st.caption(
+        f"{evidence['model']} · {evidence['method']} at the last recorded cycle ({engine['cycle']}). "
+        "The sensor groups are inspection clues. The benchmark does not verify a fault diagnosis for each engine."
+    )
+    forecast, clue = st.columns(2)
+    forecast.metric("Remaining life forecast", f"{engine['forecast_cycles']:.1f} cycles")
+    clue.metric("Inspection clue", GROUP_LABELS[engine["inspection_clue"]])
+    rows = [{
+        "Sensor": sensor["sensor"].upper(),
+        "Sensor group": GROUP_LABELS.get(sensor["group"], "Other"),
+        "Net forecast impact (cycles)": f"{sensor['signed_cycles']:+.2f}",
+        "Total contribution magnitude": f"{sensor['importance_cycles']:.2f}",
+    } for sensor in engine["top_sensors"]]
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    else:
+        st.info("The model assigned no nonzero contribution to sensor features for this forecast.")
+    st.caption(
+        f"Expected model output {engine['baseline_cycles']:.2f} cycles, "
+        f"other features {engine['other_feature_cycles']:+.2f} cycles, "
+        f"raw forecast {engine['raw_forecast_cycles']:.2f} cycles. "
+        "Positive impacts raise the forecast. Negative impacts lower it."
+    )
+
+
 with nasa:
     st.subheader("NASA C-MAPSS benchmark")
     subset = st.selectbox("Benchmark subset", ["FD001", "FD002", "FD003", "FD004"])
@@ -298,6 +338,8 @@ with nasa:
             )
             if report.get("operating_regimes", 1) == 6:
                 st.caption("The regime-aware model normalizes sensor readings using six operating conditions learned from fitting engines.")
+            if report.get("fault_evidence"):
+                show_fault_evidence(report["fault_evidence"])
         except (OSError, ValueError, KeyError, TypeError):
             st.warning(f"The {subset} report could not be read. Rerun the benchmark to regenerate it.")
     else:
