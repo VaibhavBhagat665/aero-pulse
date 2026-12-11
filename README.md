@@ -66,7 +66,9 @@ Then start the dashboard:
 uv run --no-project --python 3.11 --with "numpy<2" --with "pyarrow<26" --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
 ```
 
-Open [localhost:8501](http://localhost:8501) and choose an engine. Press
+Open [localhost:8501](http://localhost:8501). The **Overview** links to four
+views: **Fleet replay**, **Maintenance**, **Model evaluation**, and
+**Inspection evidence**. Open **Fleet replay** and choose an engine. Press
 **Replay from start** or move the cycle slider manually. Playback updates the
 sensor readings, saved forecast, and triage decision together. It pauses at
 each new work order or review item. Use **Next work order or review** to jump
@@ -123,10 +125,10 @@ The benchmark reports RMSE, MAE, NASA score, and observed coverage. Coverage is
 measured on the test set and can differ from the nominal 90%.
 
 Results and input file hashes are saved to the corresponding JSON file under `reports/`. The
-dashboard's **NASA benchmark** tab compares the measured scores with the poster
+**Model evaluation → NASA C-MAPSS** view compares the measured scores with the poster
 targets. The hybrid ensemble requires separate evaluation.
 
-The tab also includes an **offline promotion check** against standard LightGBM.
+This view also includes an **offline promotion check** against standard LightGBM.
 A challenger must lower the NASA score by more than 3%, avoid increasing the
 share of late forecasts, and match or improve observed interval coverage.
 These checks use the same held-out engines for both models and require separate
@@ -243,6 +245,18 @@ the lowest NASA score on that subset. No subset met both poster error targets.
 
 See [the hosted matrix run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48837949886)
 and the JSON reports in [reports/](reports/) for per-model results.
+
+### FD004 sensor evidence
+
+Open **Inspection evidence** and choose an FD004 test engine under
+**Sensor evidence for inspection**. The saved report explains standard
+LightGBM's final recorded forecast for all 248 test engines in the
+[hosted FD004 run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48845588057).
+It groups the
+model's TreeSHAP contributions by sensor and ranks the top three by
+total magnitude. Two signals from one mapped component support an inspection
+clue. Signals from both mapped groups show mixed evidence. These clues
+describe the model's forecast and have no per-engine fault diagnosis validation.
 
 ## Project Structure
 

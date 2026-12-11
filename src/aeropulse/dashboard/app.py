@@ -15,149 +15,93 @@ OUTPUTS = Path(__file__).resolve().parents[3] / "proof_outputs"
 SOURCE_DIR = str(Path(__file__).resolve().parents[2])
 if SOURCE_DIR not in sys.path:
     sys.path.insert(0, SOURCE_DIR)
+from aeropulse.fault_evidence import GROUP_LABELS
 from aeropulse.dashboard.decision_report import build_decision_report
 from aeropulse.mlops.drift import PSI_ALERT_FLOOR, replay_sensor_drift
 from aeropulse.mlops.promotion import promotion_checks
 
-HERO_IMAGE = Path(__file__).with_name("turbofan-hero.jpg")
+HERO_IMAGE = Path(__file__).with_name("turbofan-blue-hero.jpg")
+DASHBOARD_CSS = Path(__file__).with_name("dashboard.css")
 DEMO_COMMAND = (
     "uv run --no-project --python 3.11 --with numpy --with pandas --with scipy "
     "--with scikit-learn --with lightgbm --with polars --with pydantic --with structlog --with requests "
     "python PROOF_OF_CONCEPT.py"
 )
-FORECAST = "#345846"
-MUTED = "#615d51"
-GRID = "#ded7c8"
+FORECAST = "#1259cd"
+MUTED = "#4f6277"
+GRID = "#dbe5f0"
 PLAYBACK_INTERVAL = 0.5
 DRIFT_SENSOR_THRESHOLD = 3
 
 st.set_page_config(page_title="AERO-PULSE | Fleet Operations", layout="wide")
-st.markdown(
-    """
-    <style>
-    :root {color-scheme:light;}
-    .stApp {background:#f4f0e7; color:#25302a;}
-    [data-testid="stHeader"] {background:transparent;}
-    .block-container {max-width:1240px; padding:3rem 2rem 4rem;}
-    .ap-header {display:flex; justify-content:space-between; align-items:center;
-                flex-wrap:wrap; gap:1rem; border-bottom:1px solid #c8c1b2; padding-bottom:1rem;}
-    .ap-brand {color:#25302a; font-weight:700; letter-spacing:.16em;}
-    .ap-mode {color:#55584b; font-size:.79rem; letter-spacing:.07em;}
-    .ap-hero {display:grid; grid-template-columns:1.25fr 1fr; align-items:center;
-              gap:clamp(1rem,5vw,5rem); padding:clamp(2rem,6vw,6rem) 0 2rem;}
-    .ap-hero h1 {font-family:Georgia,serif; font-weight:400; font-size:clamp(3rem,7vw,6.6rem);
-                 line-height:.94; letter-spacing:-.065em; margin:0 0 1.1rem; padding:0; color:#25302a;}
-    .ap-hero p {color:#55584b; max-width:32rem; margin:0; line-height:1.6;}
-    .ap-figure {margin:0;}
-    .ap-engine {display:block; width:100%; height:auto; aspect-ratio:3 / 2;
-                object-fit:cover; background:#19261f;}
-    .ap-figure figcaption {border-bottom:1px solid #c8c1b2; padding:.65rem 0;
-                           color:#55584b; font-size:.75rem; letter-spacing:.08em;}
-    [data-testid="stMetric"] {border-top:1px solid #a7a08e; padding:.9rem 0;}
-    [data-testid="stMetricLabel"] p {color:#55584b;}
-    [data-testid="stMetricValue"] {color:#25302a; font-family:Georgia,serif;}
-    .stApp h2,.stApp h3 {font-family:Georgia,serif; color:#25302a; font-weight:400;}
-    .stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stWidgetLabel"] p {color:#55584b;}
-    .stApp [data-baseweb="select"] > div {background:#fffaf0;color:#25302a;border-color:#c8c1b2;}
-    .stTabs [data-baseweb="tab-list"] {gap:.8rem; margin-top:1rem; border-bottom:1px solid #c8c1b2;}
-    .stTabs [role="tab"] {color:#55584b;}
-    .stTabs [aria-selected="true"] {color:#873c28;}
-    .stTabs [data-baseweb="tab-highlight"] {background-color:#873c28;}
-    .stApp [data-testid="stButton"] button {
-        background:#fffaf0; color:#25302a; border-color:#a7a08e;
-    }
-    .stApp [data-testid="stButton"] button:hover:not(:disabled) {
-        background:#eae5d8; color:#25302a; border-color:#345846;
-    }
-    .stApp [data-testid="stButton"] button:focus-visible {outline:2px solid #345846; outline-offset:2px;}
-    .stApp [data-testid="stButton"] button:disabled {background:#eee9df; color:#706d62; opacity:1;}
-    .stApp [data-testid="stButton"] button p {color:inherit;}
-    @media (max-width:700px) {.ap-hero {grid-template-columns:1fr;} .block-container {padding-inline:1rem;}}
-    </style>
-    <div class="ap-header">
-      <div class="ap-brand">AERO-PULSE</div>
-      <div class="ap-mode">SIMULATED ENGINE DATA</div>
-    </div>
-    <div class="ap-hero">
-      <div>
-        <h1>Fleet<br>operations</h1>
-        <p>See how simulated sensor readings become a forecast of engine life and a maintenance work order.</p>
-      </div>
-      <figure class="ap-figure">
-        <img class="ap-engine" src="data:image/jpeg;base64,HERO_IMAGE_DATA"
-             width="1536" height="1024" alt="Front view of a turbofan engine in a dim aircraft hangar">
-        <figcaption>TURBOFAN ENGINE</figcaption>
-      </figure>
-    </div>
-    """.replace("HERO_IMAGE_DATA", base64.b64encode(HERO_IMAGE.read_bytes()).decode("ascii")),
-    unsafe_allow_html=True,
-)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def load_json(path, modified_ns):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@st.cache_data(show_spinner=False, max_entries=12)
+def load_csv(path, modified_ns, options):
+    return pd.read_csv(path, **options)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def hero_image_data(path, modified_ns):
+    return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+st.html("<style>" + DASHBOARD_CSS.read_text(encoding="utf-8") + "</style>")
 
 
 def read_json(filename, default):
     path = OUTPUTS / filename
     if not path.is_file():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    return load_json(path, path.stat().st_mtime_ns)
 
 
 def engine_label(unit):
     return f"TF-{unit:03d}"
 
 
+def read_csv_if_present(filename, **options):
+    path = OUTPUTS / filename
+    return load_csv(path, path.stat().st_mtime_ns, options) if path.is_file() else None
+
+
+demo_error = None
 try:
-    predictions = pd.read_csv(OUTPUTS / "04_predictions.csv")
+    predictions = read_csv_if_present("04_predictions.csv")
     orders = read_json("06_work_orders.json", [])
-    summary = read_json("00_SUMMARY_REPORT.json", {})
     reviews = read_json("08_review_queue.json", [])
-    telemetry_path = OUTPUTS / "01_raw_data.csv"
-    telemetry = pd.read_csv(telemetry_path) if telemetry_path.is_file() else None
-    replay_path = OUTPUTS / "07_triage_replay.csv"
-    replay = pd.read_csv(replay_path, keep_default_na=False) if replay_path.is_file() else None
-except FileNotFoundError:
-    st.info("Run the proof of concept from the project folder, then reload this page.")
-    st.code(DEMO_COMMAND, language="powershell")
-    st.stop()
+    summary = read_json("00_SUMMARY_REPORT.json", {})
+    telemetry = read_csv_if_present("01_raw_data.csv")
+    replay = read_csv_if_present("07_triage_replay.csv", keep_default_na=False)
 except (ValueError, OSError) as error:
-    st.error(f"Could not read the demo outputs: {error}")
-    st.stop()
+    demo_error = f"Could not read the demo outputs: {error}"
+    predictions = telemetry = replay = None
+    orders = []
+    reviews = []
+    summary = {}
 
 required = {"unit_id", "cycle", "RUL", "RUL_predicted", "RUL_lower", "RUL_upper"}
-if predictions.empty or not required.issubset(predictions.columns):
-    st.error("The prediction file has no usable forecasts. Rerun the proof of concept.")
-    st.stop()
+if predictions is not None and (predictions.empty or not required.issubset(predictions.columns)):
+    demo_error = "The prediction file has no usable forecasts. Regenerate the demo outputs."
+    predictions = None
 
-predictions = predictions.sort_values(["unit_id", "cycle"])
-latest = predictions.groupby("unit_id", as_index=False).tail(1)
+engine_options = []
+if predictions is not None:
+    predictions = predictions.sort_values(["unit_id", "cycle"])
+    engine_options = predictions["unit_id"].drop_duplicates().tolist()
 performance = summary.get("model_performance", {})
 orders_by_asset = {order["asset_id"]: order for order in orders}
-engine_options = latest["unit_id"].tolist()
 reference_units = set(telemetry["unit_id"].unique()) - set(engine_options) if telemetry is not None else set()
-default_unit = min(
-    engine_options,
-    key=lambda unit: orders_by_asset.get(engine_label(unit), {}).get(
-        "predicted_rul", float("inf")
-    ),
-)
 state_names = {
     "S0": "Healthy", "S1": "Watch", "S2": "Preventive",
     "S3": "Critical", "S4": "Human review",
 }
 
-if replay is None:
-    st.info("These are older demo outputs. Regenerate them to enable cycle replay.")
-    with st.expander("Show the command"):
-        st.code(DEMO_COMMAND, language="powershell")
-
-a, b, c, d = st.columns(4)
-a.metric("Engines forecast", len(latest))
-b.metric("Lowest forecast", f"{latest['RUL_predicted'].min():.1f} cycles")
-c.metric("Generated work orders", len(orders))
-d.metric("Model", performance.get("model_type", "—"))
-
-fleet, maintenance, metrics, nasa = st.tabs([
-    "Engine forecasts", "Maintenance queue", "Demo performance", "NASA benchmark",
-])
 
 def stop_playback():
     st.session_state["replay_playing"] = False
@@ -226,7 +170,7 @@ def replay_cycle(unit, engine_replay):
     selected = st.select_slider(
         "Replay through cycle", options=cycles, key=cycle_key, disabled=playing,
     )
-    st.caption("Recorded demo playback ? Automatically pauses at new work orders and review items.")
+    st.caption("Recorded demo playback. Automatically pauses at new work orders and review items.")
     return selected
 
 
@@ -263,8 +207,18 @@ def show_engine_replay(unit):
             if readings.empty:
                 st.info("This engine has no recorded sensor readings.")
             else:
-                st.line_chart(readings, x="cycle", y=sensor, color=FORECAST,
-                              x_label="Operating cycle", y_label=sensor, height=210)
+                sensor_chart = go.Figure(go.Scatter(
+                    x=readings["cycle"], y=readings[sensor], mode="lines",
+                    line=dict(color=FORECAST, width=2),
+                ))
+                sensor_chart.update_layout(
+                    height=210, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#f2f6fc",
+                    font=dict(color=MUTED), margin=dict(l=12, r=12, t=12, b=12),
+                    xaxis=dict(title="Operating cycle", gridcolor=GRID),
+                    yaxis=dict(title=sensor, gridcolor=GRID),
+                )
+                st.plotly_chart(sensor_chart, use_container_width=True, theme=None,
+                                config={"displayModeBar": False}, key="sensor-history")
                 st.caption("This is one of the recorded sensor channels. The model uses features derived from multiple channels.")
         else:
             st.info("Rerun the proof of concept to generate the sensor history.")
@@ -275,14 +229,14 @@ def show_engine_replay(unit):
         fig.add_scatter(x=series["cycle"], y=series["RUL_lower"], mode="lines",
                         line=dict(width=0), hoverinfo="skip", showlegend=False)
         fig.add_scatter(x=series["cycle"], y=series["RUL_upper"], mode="lines",
-                        line=dict(width=0), fill="tonexty", fillcolor="rgba(85,120,94,.22)",
+                        line=dict(width=0), fill="tonexty", fillcolor="rgba(18,89,205,.14)",
                         name="Prediction interval", hoverinfo="skip")
         fig.add_scatter(x=series["cycle"], y=series["RUL"], mode="lines", name="Simulated actual",
                         line=dict(color=MUTED, dash="dot"))
         fig.add_scatter(x=series["cycle"], y=series["RUL_predicted"], mode="lines", name="Forecast",
                         line=dict(color=FORECAST, width=3))
         fig.update_layout(
-            height=415, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#faf6ed",
+            height=415, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#f2f6fc",
             font=dict(color=MUTED), hovermode="x unified",
             margin=dict(l=12, r=12, t=15, b=12),
             legend=dict(orientation="h", y=-0.22),
@@ -340,14 +294,36 @@ def show_engine_replay(unit):
             disabled=st.session_state.get("replay_playing", False),
         )
 
-with fleet:
+def show_fleet():
+    st.title("Fleet replay")
+    if not engine_options:
+        st.info(demo_error or "Generate the standalone demo outputs to replay an engine.")
+        with st.expander("Demo setup"):
+            st.code(DEMO_COMMAND, language="powershell")
+        return
+    if replay is None:
+        st.info("These demo outputs predate cycle replay. Regenerate them to enable playback.")
+    default_unit = min(
+        engine_options,
+        key=lambda unit: orders_by_asset.get(engine_label(unit), {}).get("predicted_rul", float("inf")),
+    )
     unit = st.selectbox(
         "Engine", engine_options, index=engine_options.index(default_unit),
         format_func=engine_label, on_change=stop_playback,
     )
     show_engine_replay(unit)
 
-with maintenance:
+
+def show_maintenance():
+    st.title("Maintenance")
+    if demo_error:
+        st.warning(demo_error)
+    order_count, review_count = st.columns(2)
+    order_count.metric("Generated work orders", len(orders))
+    review_count.metric("Human review items", len(reviews))
+    review_first = st.session_state.get("review-queue-first", False)
+    if review_first:
+        show_review_items()
     st.subheader("Generated work orders")
     if orders:
         columns = {
@@ -360,7 +336,12 @@ with maintenance:
         })
     else:
         st.info("No generated work orders are available.")
-    st.subheader("Human review")
+    if not review_first:
+        show_review_items()
+
+
+def show_review_items():
+    st.subheader("Human review", anchor="review-queue")
     if reviews:
         st.dataframe(pd.DataFrame(reviews).rename(columns={
             "review_id": "Review item", "asset_id": "Engine", "cycle": "Cycle",
@@ -369,7 +350,7 @@ with maintenance:
     else:
         st.info("No human review items were recorded for this demo run.")
 
-with metrics:
+def show_demo_metrics():
     st.subheader("Evaluation on simulated engine data")
     if performance:
         rmse, mae, coverage = st.columns(3)
@@ -415,13 +396,13 @@ def show_promotion_check(models, subset):
         st.warning(f"Keep {champion}. The challenger missed: {failures}.")
 
 
-with nasa:
+def show_nasa_benchmark():
     st.subheader("NASA C-MAPSS benchmark")
     subset = st.selectbox("Benchmark subset", ["FD001", "FD002", "FD003", "FD004"])
-    report_path = OUTPUTS.parent / "reports" / f"{subset.lower()}.json"
+    report_path = benchmark_path(subset)
     if report_path.is_file():
         try:
-            report = json.loads(report_path.read_text(encoding="utf-8"))
+            report = load_json(report_path, report_path.stat().st_mtime_ns)
             benchmark_rows = []
             for name, result in report["models"].items():
                 benchmark_rows.append({
@@ -450,5 +431,142 @@ with nasa:
         st.info(f"Download the {subset} report from the NASA C-MAPSS GitHub Actions run "
                 f"and place it in reports/{subset.lower()}.json.")
 
-if summary.get("execution_timestamp"):
-    st.caption(f"Demo run · {summary['execution_timestamp'].replace('T', ' ', 1)[:19]}")
+
+def benchmark_path(subset):
+    return OUTPUTS.parent / "reports" / f"{subset.lower()}.json"
+
+
+def show_evaluation():
+    st.title("Model evaluation")
+    source = st.radio("Evaluation source", ["NASA C-MAPSS", "Simulated demo"], horizontal=True)
+    if source == "NASA C-MAPSS":
+        show_nasa_benchmark()
+    else:
+        show_demo_metrics()
+
+
+def show_fault_evidence(evidence):
+    engines = {item["unit_id"]: item for item in evidence.get("engines", [])}
+    if not engines:
+        return
+    st.subheader("Sensor evidence for inspection")
+    selected = st.selectbox(
+        "FD004 test engine", sorted(engines), format_func=lambda unit: f"FD004 engine {unit:03d}",
+    )
+    engine = engines[selected]
+    st.caption(
+        f"{evidence['model']} · {evidence['method']} at the last recorded cycle ({engine['cycle']}). "
+        "The sensor groups are inspection clues. The benchmark does not verify a fault diagnosis for each engine."
+    )
+    forecast, clue = st.columns(2)
+    forecast.metric("Remaining life forecast", f"{engine['forecast_cycles']:.1f} cycles")
+    clue.metric("Inspection clue", GROUP_LABELS[engine["inspection_clue"]])
+    rows = [{
+        "Sensor": sensor["sensor"].upper(),
+        "Sensor group": GROUP_LABELS.get(sensor["group"], "Other"),
+        "Net forecast impact (cycles)": f"{sensor['signed_cycles']:+.2f}",
+        "Total contribution magnitude": f"{sensor['importance_cycles']:.2f}",
+    } for sensor in engine["top_sensors"]]
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    else:
+        st.info("The model assigned no nonzero contribution to sensor features for this forecast.")
+    st.caption(
+        f"Expected model output {engine['baseline_cycles']:.2f} cycles, "
+        f"other features {engine['other_feature_cycles']:+.2f} cycles, "
+        f"raw forecast {engine['raw_forecast_cycles']:.2f} cycles. "
+        "Positive impacts raise the forecast. Negative impacts lower it."
+    )
+
+
+def show_inspection():
+    st.title("Inspection evidence")
+    path = benchmark_path("FD004")
+    try:
+        evidence = load_json(path, path.stat().st_mtime_ns).get("fault_evidence")
+        if evidence:
+            show_fault_evidence(evidence)
+            return
+    except (FileNotFoundError, ValueError, OSError, KeyError, TypeError):
+        pass
+    st.info("The FD004 report with sensor evidence is required for this view.")
+
+
+def go_to(view, review_first=False):
+    stop_playback()
+    st.session_state["dashboard-view"] = view
+    st.session_state["review-queue-first"] = review_first
+    if st.query_params.get("view") != view:
+        st.query_params["view"] = view
+
+
+def section_changed():
+    go_to(st.session_state.get("dashboard-view") or st.query_params.get("view", "overview"))
+
+
+def show_overview():
+    st.html(
+        """
+        <section class="ap-hero" aria-labelledby="overview-title">
+          <img class="ap-engine" src="data:image/jpeg;base64,HERO_IMAGE_DATA"
+               alt="Close-up of titanium turbofan blades under cool blue hangar lighting">
+          <div class="ap-hero-copy">
+            <h1 id="overview-title">Turbofan fleet health</h1>
+            <p>Replay engine readings, see how forecasts lead to maintenance decisions, and compare model performance on NASA benchmarks.</p>
+            <a class="ap-hero-link" href="#overview-tools">Explore the dashboard <span aria-hidden="true">&#8595;</span></a>
+          </div>
+        </section>
+        """.replace("HERO_IMAGE_DATA", hero_image_data(HERO_IMAGE, HERO_IMAGE.stat().st_mtime_ns)),
+    )
+    engines, work, review, benchmark = st.columns(4)
+    engines.metric("Demo engines", len(engine_options) if engine_options else "Not loaded")
+    work.metric("Work orders", len(orders))
+    review.metric("Review items", len(reviews))
+    benchmark.metric("NASA benchmark reports", sum(
+        benchmark_path(subset).is_file() for subset in ("FD001", "FD002", "FD003", "FD004")
+    ))
+    st.header("Explore AERO-PULSE", anchor="overview-tools")
+    left, right = st.columns(2)
+    cards = (
+        (left, "fleet-replay", "Follow an engine from its sensor readings to its triage decision."),
+        (right, "maintenance", "Review the generated work orders and items awaiting human sign-off."),
+        (left, "model-evaluation", "Compare NASA benchmark scores and check whether a challenger qualifies."),
+        (right, "inspection-evidence", "See which FD004 sensors influenced a forecast and by how much."),
+    )
+    for column, slug, description in cards:
+        label, _ = views[slug]
+        with column, st.container(border=True):
+            st.subheader(label)
+            st.write(description)
+            st.button(f"Open {label.lower()}", on_click=go_to, args=(slug,))
+
+
+views = {
+    "overview": ("Overview", show_overview),
+    "fleet-replay": ("Fleet replay", show_fleet),
+    "maintenance": ("Maintenance", show_maintenance),
+    "model-evaluation": ("Model evaluation", show_evaluation),
+    "inspection-evidence": ("Inspection evidence", show_inspection),
+}
+
+if "dashboard-view" not in st.session_state:
+    initial_view = st.query_params.get("view", "overview")
+    st.session_state["dashboard-view"] = initial_view if initial_view in views else "overview"
+
+with st.container(key="ap-masthead"):
+    brand, navigation, action = st.columns([1, 4, 1], vertical_alignment="center")
+    with brand:
+        st.button("AERO-PULSE", key="masthead-brand", on_click=go_to, args=("overview",))
+    with navigation:
+        st.segmented_control(
+            "Dashboard navigation", list(views), format_func=lambda slug: views[slug][0],
+            key="dashboard-view", label_visibility="collapsed", on_change=section_changed,
+        )
+    with action:
+        st.button("Review queue", key="masthead-action", on_click=go_to, args=("maintenance", True))
+
+selected_view = st.session_state["dashboard-view"] or "overview"
+views[selected_view][1]()
+
+if selected_view in {"fleet-replay", "maintenance"} and summary.get("execution_timestamp"):
+    st.caption(f"Demo run: {summary['execution_timestamp'].replace('T', ' ', 1)[:19]}")
