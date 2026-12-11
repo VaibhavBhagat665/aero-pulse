@@ -396,6 +396,21 @@ def show_promotion_check(models, subset):
         st.warning(f"Keep {champion}. The challenger missed: {failures}.")
 
 
+def show_benchmark_scores(models):
+    rows = []
+    for name, result in models.items():
+        rows.append({
+            "Model": name,
+            "RMSE (cycles)": f"{result['rmse']:.2f}",
+            "MAE (cycles)": f"{result['mae']:.2f}",
+            "NASA score": f"{result['nasa_score']:.2f}",
+            "Late forecasts": f"{result['late_rate']:.1%}" if "late_rate" in result else "—",
+            "Observed coverage": f"{result['coverage']:.1%}",
+            "Mean interval width (cycles)": f"{result['mean_interval_width']:.2f}",
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+
+
 def show_nasa_benchmark():
     st.subheader("NASA C-MAPSS benchmark")
     subset = st.selectbox("Benchmark subset", ["FD001", "FD002", "FD003", "FD004"])
@@ -403,18 +418,7 @@ def show_nasa_benchmark():
     if report_path.is_file():
         try:
             report = load_json(report_path, report_path.stat().st_mtime_ns)
-            benchmark_rows = []
-            for name, result in report["models"].items():
-                benchmark_rows.append({
-                    "Model": name,
-                    "RMSE (cycles)": f"{result['rmse']:.2f}",
-                    "MAE (cycles)": f"{result['mae']:.2f}",
-                    "NASA score": f"{result['nasa_score']:.2f}",
-                    "Late forecasts": f"{result['late_rate']:.1%}" if "late_rate" in result else "—",
-                    "Observed coverage": f"{result['coverage']:.1%}",
-                    "Mean interval width (cycles)": f"{result['mean_interval_width']:.2f}",
-                })
-            st.dataframe(pd.DataFrame(benchmark_rows), hide_index=True, use_container_width=True)
+            show_benchmark_scores(report["models"])
             st.caption(
                 f"{report['test_engines']} official test engines, one forecast per engine. "
                 f"Poster targets: RMSE ≤ {report['targets']['rmse']} cycles and "
@@ -436,11 +440,35 @@ def benchmark_path(subset):
     return OUTPUTS.parent / "reports" / f"{subset.lower()}.json"
 
 
+def show_hybrid_benchmark():
+    st.subheader("FD001 hybrid benchmark")
+    path = benchmark_path("FD001-hybrid")
+    if not path.is_file():
+        st.info("The hosted hybrid benchmark report is required for this view.")
+        return
+    try:
+        report = load_json(path, path.stat().st_mtime_ns)
+        show_benchmark_scores(report["models"])
+        st.caption(
+            f"{report['fit_engines']} base fitting engines, {report['blend_engines']} blending engines, "
+            f"{report['calibration_engines']} calibration engines, and {report['test_engines']} "
+            f"official test engines. The temporal model uses up to {report['sequence_window']} observed cycles."
+        )
+        st.caption(
+            f"Poster targets: RMSE ≤ {report['targets']['rmse']} cycles and "
+            f"NASA score ≤ {report['targets']['nasa_score']}. The four-subset benchmark uses a different fitting split."
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        st.warning("The hosted hybrid report could not be read.")
+
+
 def show_evaluation():
     st.title("Model evaluation")
-    source = st.radio("Evaluation source", ["NASA C-MAPSS", "Simulated demo"], horizontal=True)
+    source = st.radio("Evaluation source", ["NASA C-MAPSS", "FD001 hybrid", "Simulated demo"], horizontal=True)
     if source == "NASA C-MAPSS":
         show_nasa_benchmark()
+    elif source == "FD001 hybrid":
+        show_hybrid_benchmark()
     else:
         show_demo_metrics()
 

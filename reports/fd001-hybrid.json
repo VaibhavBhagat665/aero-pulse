@@ -1,0 +1,41 @@
+{
+  "dataset": "NASA C-MAPSS FD001",
+  "fit_engines": 60,
+  "blend_engines": 15,
+  "calibration_engines": 25,
+  "test_engines": 100,
+  "seed": 42,
+  "sequence_window": 30,
+  "nominal_coverage": 0.9,
+  "targets": {
+    "rmse": 13,
+    "nasa_score": 300
+  },
+  "models": {
+    "LightGBM": {
+      "rmse": 19.367691619322795,
+      "mae": 14.666258331452891,
+      "nasa_score": 827.1539432126115,
+      "late_rate": 0.54,
+      "coverage": 0.97,
+      "mean_interval_width": 83.38474493150733
+    },
+    "TCN-BiLSTM": {
+      "rmse": 15.388968960799566,
+      "mae": 11.456886022686959,
+      "nasa_score": 424.1230725974429,
+      "late_rate": 0.54,
+      "coverage": 0.97,
+      "mean_interval_width": 69.80392801463604
+    },
+    "Hybrid (Ridge stack)": {
+      "rmse": 16.410723144234268,
+      "mae": 12.761370695444322,
+      "nasa_score": 370.78559895475064,
+      "late_rate": 0.52,
+      "coverage": 0.97,
+      "mean_interval_width": 70.54970583977706
+    }
+  },
+  "github_actions_run": "https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48852499729"
+}

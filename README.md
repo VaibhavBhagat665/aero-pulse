@@ -126,7 +126,31 @@ measured on the test set and can differ from the nominal 90%.
 
 Results and input file hashes are saved to the corresponding JSON file under `reports/`. The
 **Model evaluation → NASA C-MAPSS** view compares the measured scores with the poster
-targets. The hybrid ensemble requires separate evaluation.
+targets. The separate **FD001 hybrid** view compares LightGBM, a TCN-BiLSTM
+sequence model, and a Ridge stack on the same engine split.
+
+### Hosted FD001 hybrid benchmark
+
+The **NASA FD001 hybrid benchmark** workflow trains both base models on 60
+engines, fits the Ridge stack on endpoints from 15 other engines, and
+calibrates each model's intervals using 25 separate engines. All models are
+scored once per engine on the 100 official FD001 test engines.
+
+The sequence model sees at most 30 readings up to the forecast cycle.
+The dashboard reads the resulting `reports/fd001-hybrid.json` without any
+training. Compare the three rows within this report; the four-subset benchmark
+uses a different fitting split. FD002–FD004 still need hybrid evaluation.
+
+| Model | RMSE (cycles) ↓ | NASA score ↓ | Late forecasts | Observed coverage |
+|---|---:|---:|---:|---:|
+| LightGBM | 19.37 | 827.15 | 54% | 97% |
+| TCN-BiLSTM | 15.39 | 424.12 | 54% | 97% |
+| Hybrid (Ridge stack) | 16.41 | 370.79 | 52% | 97% |
+
+In the [hosted run](https://github.com/VaibhavBhagat665/aero-pulse/actions/runs/48852499729),
+the Ridge stack had the lowest NASA score and the standalone TCN-BiLSTM had
+the lowest RMSE. Both missed the poster targets of 13 cycles RMSE and a NASA
+score of 300.
 
 This view also includes an **offline promotion check** against standard LightGBM.
 A challenger must lower the NASA score by more than 3%, avoid increasing the
