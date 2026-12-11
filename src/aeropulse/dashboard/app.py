@@ -284,6 +284,7 @@ with nasa:
                     "MAE (cycles)": f"{result['mae']:.2f}",
                     "NASA score": f"{result['nasa_score']:.2f}",
                     "Observed coverage": f"{result['coverage']:.1%}",
+                    "Mean interval width (cycles)": f"{result['mean_interval_width']:.2f}",
                 })
             st.dataframe(pd.DataFrame(benchmark_rows), hide_index=True, use_container_width=True)
             st.caption(
