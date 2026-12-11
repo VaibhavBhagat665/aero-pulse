@@ -66,12 +66,17 @@ Then start the dashboard:
 uv run --no-project --python 3.11 --with streamlit --with pandas --with plotly streamlit run .\src\aeropulse\dashboard\app.py
 ```
 
-Open [localhost:8501](http://localhost:8501), choose an engine, and move the
-cycle slider. The replay shows sensor readings, saved forecasts, and the reason
-for each triage decision. S2 and S3 can generate work orders. S4 adds an item to
-the human review queue. This demo uses simulated data and saved local artifacts.
-TF-010 includes an intentionally simulated sensor outage at cycles 120–122 so
-you can see the human review path separately from preventive and critical work.
+Open [localhost:8501](http://localhost:8501) and choose an engine. Press
+**Replay from start** or move the cycle slider manually. Playback updates the
+sensor readings, saved forecast, and triage decision together. It pauses at
+each new work order or review item. Use **Next work order or review** to jump
+straight to the next event. Playback reads saved demo outputs and requires
+no model training.
+
+S2 and S3 can generate work orders. S4 adds an item to the human review queue.
+To see that path, select **TF-010**, move the slider to cycle **121**, then
+press **Play replay**. The simulated sensor outage triggers human review at
+cycle **122**.
 
 ### Benchmark on NASA C-MAPSS
 

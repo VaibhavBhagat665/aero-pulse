@@ -3,6 +3,7 @@
 import base64
 import json
 from pathlib import Path
+from time import monotonic
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -19,6 +20,7 @@ DEMO_COMMAND = (
 FORECAST = "#345846"
 MUTED = "#615d51"
 GRID = "#ded7c8"
+PLAYBACK_INTERVAL = 0.5
 
 st.set_page_config(page_title="AERO-PULSE | Fleet Operations", layout="wide")
 st.markdown(
@@ -52,6 +54,15 @@ st.markdown(
     .stTabs [role="tab"] {color:#55584b;}
     .stTabs [aria-selected="true"] {color:#873c28;}
     .stTabs [data-baseweb="tab-highlight"] {background-color:#873c28;}
+    .stApp [data-testid="stButton"] button {
+        background:#fffaf0; color:#25302a; border-color:#a7a08e;
+    }
+    .stApp [data-testid="stButton"] button:hover:not(:disabled) {
+        background:#eae5d8; color:#25302a; border-color:#345846;
+    }
+    .stApp [data-testid="stButton"] button:focus-visible {outline:2px solid #345846; outline-offset:2px;}
+    .stApp [data-testid="stButton"] button:disabled {background:#eee9df; color:#706d62; opacity:1;}
+    .stApp [data-testid="stButton"] button p {color:inherit;}
     @media (max-width:700px) {.ap-hero {grid-template-columns:1fr;} .block-container {padding-inline:1rem;}}
     </style>
     <div class="ap-header">
@@ -90,6 +101,8 @@ try:
     orders = read_json("06_work_orders.json", [])
     summary = read_json("00_SUMMARY_REPORT.json", {})
     reviews = read_json("08_review_queue.json", [])
+    telemetry_path = OUTPUTS / "01_raw_data.csv"
+    telemetry = pd.read_csv(telemetry_path) if telemetry_path.is_file() else None
     replay_path = OUTPUTS / "07_triage_replay.csv"
     replay = pd.read_csv(replay_path, keep_default_na=False) if replay_path.is_file() else None
 except FileNotFoundError:
@@ -136,30 +149,68 @@ fleet, maintenance, metrics, nasa = st.tabs([
     "Engine forecasts", "Maintenance queue", "Demo performance", "NASA benchmark",
 ])
 
-with fleet:
+def stop_playback():
+    st.session_state["replay_playing"] = False
+
+
+def replay_cycle(unit, engine_replay):
+    cycles = engine_replay["cycle"].tolist()
+    event_cycles = set(engine_replay.loc[engine_replay["event_id"] != "", "cycle"])
+    cycle_key = f"cycle-{unit}"
+    state = st.session_state
+    selected = state.get(cycle_key, cycles[-1])
+    if selected not in cycles:
+        selected = cycles[-1]
+    playing = state.get("replay_playing", False)
+    next_event = min((cycle for cycle in event_cycles if cycle > selected), default=None)
+    play, jump = st.columns(2)
+    label = "Pause replay" if playing else "Replay from start" if selected == cycles[-1] else "Play replay"
+    if play.button(label, key="replay-toggle"):
+        if playing:
+            stop_playback()
+        else:
+            if selected == cycles[-1]:
+                selected = cycles[0]
+            state[cycle_key] = selected
+            state["replay_playing"] = True
+            state["replay_next_tick"] = monotonic() + PLAYBACK_INTERVAL
+        st.rerun()
+    if jump.button("Next work order or review", disabled=next_event is None or playing):
+        selected = next_event
+
+    if playing and monotonic() >= state["replay_next_tick"]:
+        next_index = min(cycles.index(selected) + 1, len(cycles) - 1)
+        selected = cycles[next_index]
+        state["replay_next_tick"] = monotonic() + PLAYBACK_INTERVAL
+        if selected in event_cycles or next_index == len(cycles) - 1:
+            state[cycle_key] = selected
+            stop_playback()
+            st.rerun()
+
+    state[cycle_key] = selected
+    selected = st.select_slider(
+        "Replay through cycle", options=cycles, key=cycle_key, disabled=playing,
+    )
+    st.caption("Recorded demo playback ? Automatically pauses at new work orders and review items.")
+    return selected
+
+
+@st.fragment(run_every=PLAYBACK_INTERVAL if st.session_state.get("replay_playing") else None)
+def show_engine_replay(unit):
     main, detail = st.columns([2.3, 1], gap="large")
     with main:
-        unit = st.selectbox(
-            "Engine", engine_options, index=engine_options.index(default_unit),
-            format_func=engine_label,
-        )
         series = predictions[predictions["unit_id"] == unit]
         engine_replay = None
         if replay is not None:
             engine_replay = replay[replay["unit_id"] == unit].sort_values("cycle")
+            engine_replay = engine_replay[engine_replay["cycle"].isin(series["cycle"])]
             if not engine_replay.empty:
-                cycles = engine_replay["cycle"].tolist()
-                selected_cycle = st.select_slider(
-                    "Replay through cycle", options=cycles, value=cycles[-1],
-                    key=f"cycle-{unit}",
-                )
+                selected_cycle = replay_cycle(unit, engine_replay)
                 engine_replay = engine_replay[engine_replay["cycle"] <= selected_cycle]
                 series = series[series["cycle"] <= selected_cycle]
         current = series.iloc[-1]
         st.subheader("1. Sensor readings")
-        telemetry_path = OUTPUTS / "01_raw_data.csv"
-        if telemetry_path.is_file():
-            telemetry = pd.read_csv(telemetry_path)
+        if telemetry is not None:
             readings = telemetry.loc[
                 (telemetry["unit_id"] == unit) & (telemetry["cycle"] <= current["cycle"])
             ].sort_values("cycle")
@@ -236,6 +287,13 @@ with fleet:
             st.caption(f"{order['priority'].title()} priority · {order['work_order_id']}")
         else:
             st.info("No work order in this demo run.")
+
+with fleet:
+    unit = st.selectbox(
+        "Engine", engine_options, index=engine_options.index(default_unit),
+        format_func=engine_label, on_change=stop_playback,
+    )
+    show_engine_replay(unit)
 
 with maintenance:
     st.subheader("Generated work orders")
