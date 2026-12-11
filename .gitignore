@@ -31,7 +31,7 @@ data/
 *.zip
 
 # Models & Artifacts
-models/
+/models/
 mlruns/
 mlflow.db
 mlflow.db-shm
